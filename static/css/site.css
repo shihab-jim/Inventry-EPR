@@ -255,3 +255,8 @@ h1,h2,h3,h4 {font-weight:800;letter-spacing:-.035em}
 [data-bs-theme="dark"] .ai-chat-input-area{background:#141624;border-top-color:#24283c}
 [data-bs-theme="dark"] .ai-chat-input{background:#1a1e2f;border-color:#282d42;color:#eef1fc}
 [data-bs-theme="dark"] .ai-chat-input:focus{border-color:#8674ff}
+[data-bs-theme="dark"] #scannedProductCard,[data-bs-theme="dark"] #scannedUnregisteredCard{background:#181b29}
+[data-bs-theme="dark"] #scannedProductCard .rounded-3,[data-bs-theme="dark"] #scannedProductCard .rounded-2{background:#1f2336!important;border-color:#2b3149!important}
+[data-bs-theme="dark"] #scannedCurrentStock,[data-bs-theme="dark"] #scannedReorderLevel,[data-bs-theme="dark"] #scannedTargetStock{color:#eef1fc!important}
+[data-bs-theme="dark"] #scannedProductCard h4{color:#a496ff!important}
+[data-bs-theme="dark"] #scannedProductName{color:#eef1fc!important}
