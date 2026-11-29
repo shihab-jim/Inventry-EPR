@@ -260,3 +260,11 @@ h1,h2,h3,h4 {font-weight:800;letter-spacing:-.035em}
 [data-bs-theme="dark"] #scannedCurrentStock,[data-bs-theme="dark"] #scannedReorderLevel,[data-bs-theme="dark"] #scannedTargetStock{color:#eef1fc!important}
 [data-bs-theme="dark"] #scannedProductCard h4{color:#a496ff!important}
 [data-bs-theme="dark"] #scannedProductName{color:#eef1fc!important}
+.ai-tip-card{background:linear-gradient(145deg,#fff 60%,#f6f4fe);border:1px solid #eeebfb}
+[data-bs-theme="dark"] .ai-tip-card{background:linear-gradient(145deg,#181b29 60%,#1f2338)!important;border-color:#262b3d!important}
+[data-bs-theme="dark"] .ai-tip-card p{color:#9aa3c0!important}
+[data-bs-theme="dark"] .ai-tip-card strong{color:#eef1fc!important}
+[data-bs-theme="dark"] .ai-tip-card .btn-soft{background:#22263a!important;border-color:#2e344e!important;color:#cbd3ea!important}
+[data-bs-theme="dark"] .ai-tip-card .btn-soft:hover{background:#2c324c!important;border-color:#8674ff!important;color:#fff!important}
+[data-bs-theme="dark"] .header-search input::placeholder{color:#8d98be!important}
+[data-bs-theme="dark"] .header-search i.bi-search{color:#8674ff!important}

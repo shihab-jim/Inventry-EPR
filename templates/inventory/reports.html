@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load humanize %}
 {% block title %}Reports & AI Analytics | SmartStock ERP{% endblock %}
 {% block content %}
 <div class="page-heading">
@@ -15,10 +16,10 @@
 </div>
 
 <div class="stat-strip">
-  <div class="report-stat"><span>Active Products</span><strong>{{ active_products }}</strong></div>
-  <div class="report-stat"><span>Inventory Value</span><strong>${{ inventory_value|floatformat:2 }}</strong></div>
-  <div class="report-stat"><span>Received (30 days)</span><strong>+{{ inbound }} units</strong></div>
-  <div class="report-stat"><span>Issued (30 days)</span><strong>-{{ outbound }} units</strong></div>
+  <div class="report-stat"><span>Active Products</span><strong>{{ active_products|intcomma }}</strong></div>
+  <div class="report-stat"><span>Inventory Value</span><strong>${{ inventory_value|floatformat:2|intcomma }}</strong></div>
+  <div class="report-stat"><span>Received (30 days)</span><strong>+{{ inbound|intcomma }} units</strong></div>
+  <div class="report-stat"><span>Issued (30 days)</span><strong>-{{ outbound|intcomma }} units</strong></div>
   <div class="report-stat"><span>Out of Stock</span><strong class="{% if out_stock > 0 %}text-danger{% endif %}">{{ out_stock }}</strong></div>
 </div>
 
@@ -58,7 +59,7 @@
     </div>
   </div>
   <div class="col-md-5">
-    <div class="data-card h-100" style="background: linear-gradient(145deg, #fff 60%, #f6f4fe);">
+    <div class="data-card h-100 ai-tip-card">
       <h2 class="h6 mb-2 fw-bold text-uppercase" style="letter-spacing: 0.05em; color: #6650ea;"><i class="bi bi-lightbulb"></i> AI Analyst Tip</h2>
       <p class="text-muted small mb-3">You can also ask specific questions about trends or suppliers directly to your floating <strong>SmartStock AI Assistant</strong>.</p>
       <div class="d-grid gap-2">
@@ -76,12 +77,28 @@
 
 {% block extra_scripts %}
 <style>
+.ai-tip-card { background: linear-gradient(145deg, #fff 60%, #f6f4fe); border: 1px solid #eeebfb; }
 .report-markdown-body h1 { font-size: 19px; font-weight: 800; color: #1e1b4b; margin: 6px 0 14px; border-bottom: 2px solid #f0effc; padding-bottom: 8px; }
 .report-markdown-body h3 { font-size: 14px; font-weight: 800; color: #4338ca; margin: 18px 0 8px; }
 .report-markdown-body ul, .report-markdown-body ol { padding-left: 20px; margin-bottom: 12px; }
 .report-markdown-body li { margin-bottom: 5px; }
 .report-markdown-body code { background: #f0edff; color: #5b42d7; padding: 2px 5px; border-radius: 4px; font-size: 11.5px; }
 .report-markdown-body strong { font-weight: 700; color: #18203b; }
+
+[data-bs-theme="dark"] .ai-tip-card { background: linear-gradient(145deg, #181b29 60%, #1f2338) !important; border-color: #262b3d !important; }
+[data-bs-theme="dark"] .ai-tip-card p { color: #9aa3c0 !important; }
+[data-bs-theme="dark"] .ai-tip-card strong { color: #eef1fc !important; }
+[data-bs-theme="dark"] .ai-tip-card .btn-soft { background: #22263a !important; border-color: #2e344e !important; color: #cbd3ea !important; }
+[data-bs-theme="dark"] .ai-tip-card .btn-soft:hover { background: #2c324c !important; border-color: #8674ff !important; color: #ffffff !important; }
+
+[data-bs-theme="dark"] .report-markdown-body h1 { color: #eef1fc; border-bottom-color: #262b3d; }
+[data-bs-theme="dark"] .report-markdown-body h2 { color: #eef1fc !important; }
+[data-bs-theme="dark"] .report-markdown-body h3 { color: #9f90ff; }
+[data-bs-theme="dark"] .report-markdown-body h4 { color: #8674ff !important; }
+[data-bs-theme="dark"] .report-markdown-body strong { color: #ffffff; }
+[data-bs-theme="dark"] .report-markdown-body code { background: #26224c; color: #b9cdff; }
+[data-bs-theme="dark"] .report-markdown-body p, [data-bs-theme="dark"] .report-markdown-body li { color: #cbd3ea; }
+
 @media print {
   body * { visibility: hidden; }
   #aiReportCard, #aiReportCard * { visibility: visible; }
