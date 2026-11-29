@@ -1,0 +1,480 @@
+{% extends 'base.html' %}
+{% block title %}Barcode & QR Scanner | SmartStock ERP{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div>
+    <div class="eyebrow">RAPID INVENTORY OPERATIONS</div>
+    <h1>Barcode &amp; QR Scanner</h1>
+    <p>Scan physical item barcodes or QR codes using your device camera, or upload an image to look up stock and record instant movements.</p>
+  </div>
+  <div class="page-cta">
+    <a href="{% url 'inventory:products' %}" class="btn btn-soft"><i class="bi bi-box"></i> View Inventory</a>
+    <a href="{% url 'inventory:movements' %}" class="btn btn-soft"><i class="bi bi-arrow-left-right"></i> Stock History</a>
+  </div>
+</div>
+
+<div class="row g-4">
+  <!-- Scanner Column -->
+  <div class="col-lg-6">
+    <div class="panel" style="padding:22px">
+      <div class="panel-title-row compact mb-3">
+        <div class="panel-title-group">
+          <span class="section-icon purple"><i class="bi bi-camera"></i></span>
+          <div>
+            <h2 style="font-size:16px">Live Camera Viewfinder</h2>
+            <p style="font-size:11px">Supports Code128, Code39, EAN-13, UPC, and QR Codes</p>
+          </div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <span id="scannerStatusBadge" class="badge bg-light text-muted" style="font-size:10px;padding:5px 9px">
+            <i class="bi bi-circle-fill text-secondary me-1" style="font-size:7px"></i> Idle
+          </span>
+        </div>
+      </div>
+
+      <!-- Controls Row -->
+      <div class="d-flex gap-2 flex-wrap mb-3">
+        <button id="btnStartScan" type="button" class="btn btn-primary btn-sm" onclick="startScanner()">
+          <i class="bi bi-camera-video"></i> Start Camera
+        </button>
+        <button id="btnStopScan" type="button" class="btn btn-soft btn-sm" onclick="stopScanner()" style="display:none">
+          <i class="bi bi-camera-video-off"></i> Stop Camera
+        </button>
+        <button id="btnFlipCamera" type="button" class="btn btn-soft btn-sm" onclick="flipCamera()" style="display:none" title="Switch front/rear camera">
+          <i class="bi bi-arrow-repeat"></i> Switch Camera
+        </button>
+        <label class="btn btn-soft btn-sm mb-0" style="cursor:pointer" title="Scan from an image file">
+          <i class="bi bi-image"></i> Scan Image
+          <input type="file" id="barcodeFileInput" accept="image/*" style="display:none" onchange="scanFromFile(this)">
+        </label>
+      </div>
+
+      <!-- Viewfinder Container -->
+      <div id="readerWrapper" style="position:relative;background:#181c2f;border-radius:14px;overflow:hidden;min-height:280px;display:flex;align-items:center;justify-content:center">
+        <div id="reader" style="width:100%;min-height:280px"></div>
+        <div id="scannerOverlay" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;pointer-events:none;padding:20px;text-align:center">
+          <div style="width:68px;height:68px;border-radius:18px;background:rgba(255,255,255,0.08);display:grid;place-items:center;font-size:32px;color:#a48aff;margin-bottom:12px">
+            <i class="bi bi-upc-scan"></i>
+          </div>
+          <strong style="font-size:14px;margin-bottom:4px">Camera is Idle</strong>
+          <span style="font-size:11px;color:#cbd2ea;max-width:280px">Click "Start Camera" above to activate your device's webcam or mobile lens.</span>
+        </div>
+      </div>
+
+      <!-- Manual SKU Input -->
+      <div class="mt-3 pt-3 border-top">
+        <label class="form-label mb-1" for="manualSkuInput" style="font-size:11px;color:#71788e">Or lookup barcode / SKU manually:</label>
+        <form class="d-flex gap-2" onsubmit="event.preventDefault(); lookupCode(document.getElementById('manualSkuInput').value)">
+          <input type="text" id="manualSkuInput" class="form-control form-control-sm" placeholder="e.g. HP-401, AP-001, HB-218..." autocomplete="off">
+          <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-search"></i> Lookup</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scanned Result & Quick Stock In/Out Column -->
+  <div class="col-lg-6">
+    <!-- Active Product Card -->
+    <div class="panel mb-4" id="scannedProductCard" style="display:none;border-left:4px solid #6550ea">
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 pb-3 border-bottom mb-3">
+        <div class="d-flex align-items-center gap-3">
+          <div class="product-icon" style="width:48px;height:48px;font-size:24px"><i class="bi bi-box-seam"></i></div>
+          <div>
+            <div class="d-flex align-items-center gap-2">
+              <span class="badge" id="scannedStatusBadge" style="font-size:10px">In Stock</span>
+              <span class="text-muted small" id="scannedSkuDisplay" style="font-weight:700"></span>
+            </div>
+            <h2 id="scannedProductName" style="font-size:18px;margin:2px 0 0;font-weight:800"></h2>
+          </div>
+        </div>
+        <div class="text-end">
+          <span class="text-muted" style="font-size:10px;display:block">Unit Price</span>
+          <strong id="scannedUnitPrice" style="font-size:16px;color:#513ad1">$0.00</strong>
+        </div>
+      </div>
+
+      <!-- Inventory Metrics Strip -->
+      <div class="row g-2 mb-3 text-center">
+        <div class="col-4">
+          <div class="p-2 rounded-3" style="background:#f8f7ff;border:1px solid #eeebff">
+            <span class="d-block text-muted" style="font-size:10px;font-weight:600">On-Hand Stock</span>
+            <strong id="scannedCurrentStock" style="font-size:18px;color:#281b6e">0</strong>
+          </div>
+        </div>
+        <div class="col-4">
+          <div class="p-2 rounded-3" style="background:#f8f7ff;border:1px solid #eeebff">
+            <span class="d-block text-muted" style="font-size:10px;font-weight:600">Reorder Point</span>
+            <strong id="scannedReorderLevel" style="font-size:18px;color:#70669f">0</strong>
+          </div>
+        </div>
+        <div class="col-4">
+          <div class="p-2 rounded-3" style="background:#f8f7ff;border:1px solid #eeebff">
+            <span class="d-block text-muted" style="font-size:10px;font-weight:600">Target Stock</span>
+            <strong id="scannedTargetStock" style="font-size:18px;color:#6550ea">0</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Location & Metadata -->
+      <div class="p-2 mb-3 rounded-2" style="background:#fcfcff;border:1px solid #f0f0fa;font-size:11.5px">
+        <div class="row g-2">
+          <div class="col-sm-6">
+            <i class="bi bi-buildings text-primary me-1"></i> <strong>Warehouse:</strong> <span id="scannedWarehouse">Unassigned</span>
+          </div>
+          <div class="col-sm-6">
+            <i class="bi bi-tag text-primary me-1"></i> <strong>Category:</strong> <span id="scannedCategory">Unassigned</span>
+          </div>
+          <div class="col-12">
+            <i class="bi bi-truck text-primary me-1"></i> <strong>Supplier:</strong> <span id="scannedSupplier">Unassigned</span>
+          </div>
+        </div>
+      </div>
+
+      {% if user.is_staff %}
+      <!-- Quick Stock In / Out Action Form -->
+      <div class="p-3 rounded-3" style="background:#f7f6fd;border:1px solid #e9e6fd">
+        <h4 style="font-size:12.5px;font-weight:800;margin:0 0 10px;color:#4334a1">
+          <i class="bi bi-lightning-charge"></i> Instant Stock Transaction
+        </h4>
+        <div class="row g-2 align-items-center">
+          <div class="col-4">
+            <label class="form-label mb-1" style="font-size:10px">Quantity</label>
+            <input type="number" id="quickQtyInput" class="form-control form-control-sm" value="5" min="1" max="10000">
+          </div>
+          <div class="col-8">
+            <label class="form-label mb-1" style="font-size:10px">Optional Note</label>
+            <input type="text" id="quickNoteInput" class="form-control form-control-sm" placeholder="e.g. Scanned receipt" maxlength="120">
+          </div>
+        </div>
+        <div class="d-flex gap-2 mt-3">
+          <button type="button" class="btn btn-sm btn-primary flex-fill" onclick="executeQuickMovement('IN')" style="background:#22a55b;border-color:#22a55b">
+            <i class="bi bi-arrow-down-left"></i> Receive (Stock In +)
+          </button>
+          <button type="button" class="btn btn-sm btn-outline-danger flex-fill" onclick="executeQuickMovement('OUT')">
+            <i class="bi bi-arrow-up-right"></i> Issue (Stock Out −)
+          </button>
+        </div>
+        <div id="quickMovementAlert" class="mt-2 small" style="display:none"></div>
+      </div>
+      {% endif %}
+
+      <div class="d-flex gap-2 mt-3 pt-2 border-top">
+        <a id="scannedEditLink" href="#" class="btn btn-soft btn-sm"><i class="bi bi-pencil"></i> Edit Product</a>
+        <a id="scannedMovementLink" href="#" class="btn btn-soft btn-sm"><i class="bi bi-arrow-left-right"></i> Movement Page</a>
+        <button type="button" class="btn btn-soft btn-sm ms-auto" onclick="resetScannedCard()"><i class="bi bi-x"></i> Clear</button>
+      </div>
+    </div>
+
+    <!-- Empty Placeholder Card -->
+    <div class="panel" id="scannedEmptyCard" style="text-align:center;padding:46px 20px">
+      <div style="width:68px;height:68px;border-radius:20px;background:#f3f0ff;color:#6550ea;display:grid;place-items:center;font-size:32px;margin:0 auto 16px">
+        <i class="bi bi-qr-code-scan"></i>
+      </div>
+      <h3 style="font-size:16px;margin:0 0 6px">No Product Selected</h3>
+      <p class="text-muted small mb-0" style="max-width:320px;margin:auto">
+        Scan an item barcode or QR code with the camera on the left, or type an SKU manually to inspect real-time stock levels.
+      </p>
+    </div>
+
+    <!-- Recent Scans History -->
+    <div class="panel mt-4">
+      <div class="panel-title-row compact mb-2">
+        <div class="panel-title-group">
+          <span class="section-icon purple" style="width:32px;height:32px;font-size:15px"><i class="bi bi-clock-history"></i></span>
+          <div>
+            <h2 style="font-size:14px">Session Scan History</h2>
+            <p style="font-size:10px">Recently scanned items this session</p>
+          </div>
+        </div>
+        <button type="button" class="btn btn-link btn-sm text-muted p-0" onclick="clearScanHistory()" style="font-size:11px">Clear</button>
+      </div>
+      <div id="scanHistoryList" style="max-height:220px;overflow-y:auto">
+        <p id="emptyHistoryMsg" class="empty-panel py-3">No scans recorded yet during this session.</p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<!-- HTML5-QRCode Scanner Library CDN -->
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+let html5QrCode = null;
+let currentFacingMode = "environment"; // rear camera by default
+let currentProductId = null;
+let isScanning = false;
+let scanHistory = [];
+
+// Synthesize pleasant audio beep on successful scan
+function playBeepSound() {
+  try {
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(880, audioCtx.currentTime); // 880Hz A5 note
+    gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.12);
+  } catch(e) {
+    // audio context blocked by browser policy
+  }
+}
+
+// Start HTML5 Camera Scanner
+async function startScanner() {
+  const overlay = document.getElementById("scannerOverlay");
+  const badge = document.getElementById("scannerStatusBadge");
+  const btnStart = document.getElementById("btnStartScan");
+  const btnStop = document.getElementById("btnStopScan");
+  const btnFlip = document.getElementById("btnFlipCamera");
+
+  if (!html5QrCode) {
+    html5QrCode = new Html5Qrcode("reader");
+  }
+
+  overlay.style.display = "none";
+  badge.className = "badge bg-warning text-dark";
+  badge.innerHTML = '<i class="bi bi-record-circle text-danger me-1"></i> Starting...';
+
+  const config = {
+    fps: 10,
+    qrbox: { width: 250, height: 180 },
+    aspectRatio: 1.333,
+    formatsToSupport: [
+      Html5QrcodeSupportedFormats.QR_CODE,
+      Html5QrcodeSupportedFormats.CODE_128,
+      Html5QrcodeSupportedFormats.CODE_39,
+      Html5QrcodeSupportedFormats.EAN_13,
+      Html5QrcodeSupportedFormats.EAN_8,
+      Html5QrcodeSupportedFormats.UPC_A,
+      Html5QrcodeSupportedFormats.UPC_E,
+    ]
+  };
+
+  try {
+    await html5QrCode.start(
+      { facingMode: currentFacingMode },
+      config,
+      (decodedText) => onScanSuccess(decodedText),
+      (errorMessage) => { /* ignore per-frame failures */ }
+    );
+    isScanning = true;
+    badge.className = "badge bg-success";
+    badge.innerHTML = '<i class="bi bi-record-circle text-white me-1"></i> Scanning Live';
+    btnStart.style.display = "none";
+    btnStop.style.display = "inline-flex";
+    btnFlip.style.display = "inline-flex";
+  } catch (err) {
+    console.error("Camera start error:", err);
+    overlay.style.display = "flex";
+    badge.className = "badge bg-danger";
+    badge.innerHTML = '<i class="bi bi-x-circle me-1"></i> Camera Blocked';
+    btnStart.style.display = "inline-flex";
+    btnStop.style.display = "none";
+    btnFlip.style.display = "none";
+    alert("Camera permission was denied or camera is not available. You can still scan via 'Scan Image' or manual SKU lookup.");
+  }
+}
+
+// Stop HTML5 Camera Scanner
+async function stopScanner() {
+  if (html5QrCode && isScanning) {
+    try {
+      await html5QrCode.stop();
+    } catch(e) {}
+    isScanning = false;
+  }
+  document.getElementById("scannerOverlay").style.display = "flex";
+  const badge = document.getElementById("scannerStatusBadge");
+  badge.className = "badge bg-light text-muted";
+  badge.innerHTML = '<i class="bi bi-circle-fill text-secondary me-1" style="font-size:7px"></i> Idle';
+  document.getElementById("btnStartScan").style.display = "inline-flex";
+  document.getElementById("btnStopScan").style.display = "none";
+  document.getElementById("btnFlipCamera").style.display = "none";
+}
+
+// Flip between front and rear cameras
+async function flipCamera() {
+  await stopScanner();
+  currentFacingMode = currentFacingMode === "environment" ? "user" : "environment";
+  await startScanner();
+}
+
+// Scan from an uploaded image file
+function scanFromFile(input) {
+  if (!input.files || input.files.length === 0) return;
+  const file = input.files[0];
+  if (!html5QrCode) {
+    html5QrCode = new Html5Qrcode("reader");
+  }
+  html5QrCode.scanFile(file, true)
+    .then(decodedText => onScanSuccess(decodedText))
+    .catch(err => {
+      alert("Could not detect a valid barcode or QR code in the uploaded image. Please try a clearer picture.");
+    });
+}
+
+// Handle successfully decoded barcode
+function onScanSuccess(decodedText) {
+  playBeepSound();
+  if (navigator.vibrate) navigator.vibrate(150);
+  lookupCode(decodedText);
+}
+
+// Lookup product details via AJAX
+async function lookupCode(code) {
+  if (!code || !code.trim()) return;
+  const badge = document.getElementById("scannerStatusBadge");
+  badge.innerHTML = '<i class="bi bi-arrow-repeat text-primary me-1"></i> Querying...';
+
+  try {
+    const res = await fetch(`{% url 'inventory:api_product_scan' %}?code=${encodeURIComponent(code.trim())}`);
+    const data = await res.json();
+
+    if (data.found && data.product) {
+      displayProduct(data.product);
+      addToHistory(data.product);
+      badge.innerHTML = '<i class="bi bi-check-circle text-success me-1"></i> Match Found';
+    } else {
+      alert(`No product found matching code: "${code}"\nVerify the SKU or ensure the product is marked active.`);
+      badge.innerHTML = '<i class="bi bi-exclamation-triangle text-warning me-1"></i> No Match';
+    }
+  } catch (err) {
+    console.error("Lookup error:", err);
+    alert("Network error looking up product code.");
+  }
+}
+
+// Display product details card
+function displayProduct(p) {
+  currentProductId = p.id;
+  document.getElementById("scannedEmptyCard").style.display = "none";
+  const card = document.getElementById("scannedProductCard");
+  card.style.display = "block";
+
+  document.getElementById("scannedSkuDisplay").textContent = p.sku;
+  document.getElementById("scannedProductName").textContent = p.name;
+  document.getElementById("scannedUnitPrice").textContent = "$" + parseFloat(p.unit_price).toFixed(2);
+  document.getElementById("scannedCurrentStock").textContent = p.stock.toLocaleString();
+  document.getElementById("scannedReorderLevel").textContent = p.reorder_level.toLocaleString();
+  document.getElementById("scannedTargetStock").textContent = p.target_stock.toLocaleString();
+  document.getElementById("scannedWarehouse").textContent = p.warehouse;
+  document.getElementById("scannedCategory").textContent = p.category;
+  document.getElementById("scannedSupplier").textContent = p.supplier;
+
+  const statusBadge = document.getElementById("scannedStatusBadge");
+  statusBadge.textContent = p.status_badge;
+  statusBadge.className = `badge status-pill ${p.badge_class}`;
+
+  document.getElementById("scannedEditLink").href = p.edit_url;
+  document.getElementById("scannedMovementLink").href = p.movement_url;
+
+  const alertBox = document.getElementById("quickMovementAlert");
+  if (alertBox) alertBox.style.display = "none";
+}
+
+function resetScannedCard() {
+  currentProductId = null;
+  document.getElementById("scannedProductCard").style.display = "none";
+  document.getElementById("scannedEmptyCard").style.display = "block";
+}
+
+// Execute Quick Stock In / Out
+async function executeQuickMovement(type) {
+  if (!currentProductId) return;
+  const qtyInput = document.getElementById("quickQtyInput");
+  const noteInput = document.getElementById("quickNoteInput");
+  const alertBox = document.getElementById("quickMovementAlert");
+  const qty = parseInt(qtyInput.value);
+
+  if (isNaN(qty) || qty <= 0) {
+    alert("Please enter a valid positive quantity.");
+    return;
+  }
+
+  function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+      const cookies = document.cookie.split(';');
+      for (let i = 0; i < cookies.length; i++) {
+        const cookie = cookies[i].trim();
+        if (cookie.substring(0, name.length + 1) === (name + '=')) {
+          cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+          break;
+        }
+      }
+    }
+    return cookieValue;
+  }
+
+  try {
+    const res = await fetch("{% url 'inventory:api_quick_movement' %}", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRFToken": getCookie("csrftoken")
+      },
+      body: JSON.stringify({
+        product_id: currentProductId,
+        type: type,
+        quantity: qty,
+        note: noteInput.value.trim()
+      })
+    });
+    const data = await res.json();
+
+    if (data.success) {
+      document.getElementById("scannedCurrentStock").textContent = data.new_stock.toLocaleString();
+      alertBox.className = "mt-2 alert alert-success py-1 px-2";
+      alertBox.textContent = data.message;
+      alertBox.style.display = "block";
+      playBeepSound();
+    } else {
+      alertBox.className = "mt-2 alert alert-danger py-1 px-2";
+      alertBox.textContent = data.error || "Could not record movement.";
+      alertBox.style.display = "block";
+    }
+  } catch (err) {
+    console.error(err);
+    alertBox.className = "mt-2 alert alert-danger py-1 px-2";
+    alertBox.textContent = "Network error recording stock movement.";
+    alertBox.style.display = "block";
+  }
+}
+
+// Add scanned product to session history list
+function addToHistory(p) {
+  const list = document.getElementById("scanHistoryList");
+  const empty = document.getElementById("emptyHistoryMsg");
+  if (empty) empty.style.display = "none";
+
+  const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const div = document.createElement("div");
+  div.className = "d-flex align-items-center justify-content-between p-2 mb-1 rounded-2";
+  div.style.background = "#fcfcff";
+  div.style.border = "1px solid #f0f0fa";
+  div.innerHTML = `
+    <div class="d-flex align-items-center gap-2">
+      <span class="product-icon" style="width:28px;height:28px;font-size:13px"><i class="bi bi-upc"></i></span>
+      <div>
+        <strong style="font-size:11.5px">${p.name}</strong>
+        <div class="text-muted" style="font-size:10px">${p.sku} • Stock: ${p.stock}</div>
+      </div>
+    </div>
+    <div class="text-end">
+      <span class="text-muted" style="font-size:9.5px">${time}</span>
+      <button class="btn btn-link btn-sm p-0 d-block ms-auto" style="font-size:10.5px" onclick='displayProduct(${JSON.stringify(p)})'>View</button>
+    </div>
+  `;
+  list.prepend(div);
+}
+
+function clearScanHistory() {
+  document.getElementById("scanHistoryList").innerHTML = '<p id="emptyHistoryMsg" class="empty-panel py-3">No scans recorded yet during this session.</p>';
+}
+</script>
+{% endblock %}

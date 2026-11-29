@@ -1,8 +1,131 @@
 {% extends 'base.html' %}
 {% block title %}Inventory | SmartStock ERP{% endblock %}
 {% block content %}
-<div class="page-heading"><div><div class="eyebrow">INVENTORY MANAGEMENT</div><h1>Product Inventory</h1><p>Search, monitor, and update stock across your warehouse catalog.</p></div><div class="page-cta">{% if user.is_staff %}<a class="btn btn-primary" href="{% url 'inventory:product_create' %}"><i class="bi bi-plus-lg"></i> Add Product</a>{% endif %}<a class="btn btn-soft" href="{% url 'inventory:export_csv' 'products' %}?{{ request.GET.urlencode }}"><i class="bi bi-download"></i> Export CSV</a></div></div>
+<div class="page-heading"><div><div class="eyebrow">INVENTORY MANAGEMENT</div><h1>Product Inventory</h1><p>Search, monitor, and update stock across your warehouse catalog.</p></div><div class="page-cta"><a class="btn btn-soft" href="{% url 'inventory:scanner' %}"><i class="bi bi-upc-scan"></i> Scan Barcode</a>{% if user.is_staff %}<a class="btn btn-primary" href="{% url 'inventory:product_create' %}"><i class="bi bi-plus-lg"></i> Add Product</a>{% endif %}<a class="btn btn-soft" href="{% url 'inventory:export_csv' 'products' %}?{{ request.GET.urlencode }}"><i class="bi bi-download"></i> Export CSV</a></div></div>
 <div class="data-card"><form class="table-filter" method="get" role="search"><input class="form-control" name="q" placeholder="Search product name or SKU" value="{{ search }}" aria-label="Search products"><select class="form-select" name="status" aria-label="Filter by stock status"><option value="">All statuses</option><option value="in" {% if selected_status == 'in' %}selected{% endif %}>In Stock</option><option value="low" {% if selected_status == 'low' %}selected{% endif %}>Low Stock</option><option value="out" {% if selected_status == 'out' %}selected{% endif %}>Out of Stock</option><option value="inactive" {% if selected_status == 'inactive' %}selected{% endif %}>Inactive</option></select><select class="form-select" name="warehouse" aria-label="Filter by warehouse"><option value="">All warehouses</option>{% for w in warehouses %}<option value="{{ w.pk }}" {% if selected_warehouse == w.pk|stringformat:'s' %}selected{% endif %}>{{ w.name }}</option>{% endfor %}</select><button class="btn btn-primary" type="submit"><i class="bi bi-funnel"></i> Filter</button><a href="{% url 'inventory:products' %}" class="btn btn-soft">Reset</a></form>
 <p class="text-muted small mb-3">Showing up to 150 of {{ total_results }} matching products</p>
-<div class="table-responsive"><table class="table table-hover stock-table"><thead><tr><th>Product</th><th>SKU</th><th>Category</th><th>Warehouse</th><th>Supplier</th><th>Units</th><th>Reorder at</th><th>Status</th><th>Action</th></tr></thead><tbody>{% for p in products %}<tr><td><div class="table-product"><span class="product-icon"><i class="bi bi-box"></i></span><strong>{{ p.name }}</strong></div></td><td class="sku">{{ p.sku }}</td><td>{{ p.category|default:'—' }}</td><td>{{ p.warehouse|default:'—' }}</td><td>{{ p.supplier|default:'—' }}</td><td class="fw-semibold">{{ p.current_stock }}</td><td>{{ p.reorder_level }}</td><td>{% include 'inventory/partials/stock_status.html' with product=p %}</td><td><div class="table-actions">{% if user.is_staff %}<a class="icon-btn" href="{% url 'inventory:product_edit' p.pk %}" title="Edit" aria-label="Edit {{ p.sku }}"><i class="bi bi-pencil"></i></a>{% if p.is_active %}<a class="icon-btn" href="{% url 'inventory:stock_movement' p.pk %}" title="Record movement" aria-label="Record movement for {{ p.sku }}"><i class="bi bi-arrow-left-right"></i></a>{% endif %}<form method="post" action="{% url 'inventory:product_delete' p.pk %}" class="d-inline" onsubmit="return confirm('Delete or archive product \'{{ p.sku }}\'?');">{% csrf_token %}<button type="submit" class="icon-btn text-danger" title="Delete / Archive"><i class="bi bi-trash"></i></button></form>{% else %}—{% endif %}</div></td></tr>{% empty %}<tr><td colspan="9" class="empty-panel">No products match your filters.</td></tr>{% endfor %}</tbody></table></div></div>
+<div class="table-responsive"><table class="table table-hover stock-table"><thead><tr><th>Product</th><th>SKU</th><th>Category</th><th>Warehouse</th><th>Supplier</th><th>Units</th><th>Reorder at</th><th>Status</th><th>Action</th></tr></thead><tbody>{% for p in products %}<tr><td><div class="table-product"><span class="product-icon"><i class="bi bi-box"></i></span><strong>{{ p.name }}</strong></div></td><td class="sku">{{ p.sku }}</td><td>{{ p.category|default:'—' }}</td><td>{{ p.warehouse|default:'—' }}</td><td>{{ p.supplier|default:'—' }}</td><td class="fw-semibold">{{ p.current_stock }}</td><td>{{ p.reorder_level }}</td><td>{% include 'inventory/partials/stock_status.html' with product=p %}</td><td><div class="table-actions"><button type="button" class="icon-btn" title="View &amp; Print Barcode / QR Label" onclick="openBarcodeModal('{{ p.sku }}', '{{ p.name|escapejs }}', '{{ p.unit_price }}', '{{ p.warehouse.name|default:'Unassigned'|escapejs }}', '{{ p.current_stock }}')"><i class="bi bi-upc"></i></button>{% if user.is_staff %}<a class="icon-btn" href="{% url 'inventory:product_edit' p.pk %}" title="Edit" aria-label="Edit {{ p.sku }}"><i class="bi bi-pencil"></i></a>{% if p.is_active %}<a class="icon-btn" href="{% url 'inventory:stock_movement' p.pk %}" title="Record movement" aria-label="Record movement for {{ p.sku }}"><i class="bi bi-arrow-left-right"></i></a>{% endif %}<form method="post" action="{% url 'inventory:product_delete' p.pk %}" class="d-inline" onsubmit="return confirm('Delete or archive product \'{{ p.sku }}\'?');">{% csrf_token %}<button type="submit" class="icon-btn text-danger" title="Delete / Archive"><i class="bi bi-trash"></i></button></form>{% else %}—{% endif %}</div></td></tr>{% empty %}<tr><td colspan="9" class="empty-panel">No products match your filters.</td></tr>{% endfor %}</tbody></table></div></div>
+
+<!-- Barcode & QR Label Modal -->
+<div class="modal fade" id="barcodeModal" tabindex="-1" aria-labelledby="barcodeModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content" style="border-radius:18px;border:1px solid #ebebf5;box-shadow:0 15px 40px rgba(33,25,85,0.18)">
+      <div class="modal-header" style="border-bottom:1px solid #f0f0f8;padding:16px 22px">
+        <div class="d-flex align-items-center gap-2">
+          <div class="section-icon purple" style="width:34px;height:34px;font-size:16px"><i class="bi bi-upc"></i></div>
+          <h5 class="modal-title fw-bold" id="barcodeModalLabel" style="font-size:16px">Barcode &amp; QR Tag</h5>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body text-center" style="padding:22px">
+        <!-- Printable Label Area -->
+        <div id="printableBarcodeLabel" style="background:#fff;border:2px dashed #d5d3ec;border-radius:14px;padding:20px;margin-bottom:14px;box-shadow:0 4px 14px rgba(33,25,85,0.04)">
+          <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.1em;color:#7d859a;font-weight:800">SmartStock ERP • Inventory Tag</div>
+          <h3 id="labelProductName" style="font-size:17px;font-weight:800;margin:6px 0 2px;color:#18203b"></h3>
+          <div class="d-flex justify-content-center align-items-center gap-3 text-muted small mb-3">
+            <span>SKU: <strong id="labelProductSku" style="color:#513ad1"></strong></span>
+            <span>•</span>
+            <span>Price: <strong id="labelProductPrice" style="color:#22a55b"></strong></span>
+            <span>•</span>
+            <span>Warehouse: <strong id="labelProductWarehouse"></strong></span>
+          </div>
+
+          <!-- Barcode SVG -->
+          <div style="margin:10px auto;overflow:hidden">
+            <svg id="labelBarcodeSvg" style="max-width:100%"></svg>
+          </div>
+
+          <!-- QR Code Canvas -->
+          <div class="d-flex justify-content-center align-items-center gap-2 mt-2">
+            <div id="labelQrCode" style="display:inline-block;padding:6px;background:#fff;border-radius:8px;border:1px solid #eee"></div>
+          </div>
+          <div class="text-muted" style="font-size:9.5px;margin-top:6px">Scan with SmartStock Scanner or mobile camera to look up</div>
+        </div>
+      </div>
+      <div class="modal-footer" style="border-top:1px solid #f0f0f8;padding:12px 22px">
+        <button type="button" class="btn btn-soft btn-sm" data-bs-dismiss="modal">Close</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick="printBarcodeLabel()">
+          <i class="bi bi-printer"></i> Print Label
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<!-- JsBarcode & QRCode.js CDNs -->
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<script>
+let qrCodeInstance = null;
+
+function openBarcodeModal(sku, name, price, warehouse, stock) {
+  document.getElementById('labelProductName').textContent = name;
+  document.getElementById('labelProductSku').textContent = sku;
+  document.getElementById('labelProductPrice').textContent = '$' + parseFloat(price).toFixed(2);
+  document.getElementById('labelProductWarehouse').textContent = warehouse;
+
+  // Render Barcode
+  try {
+    JsBarcode("#labelBarcodeSvg", sku, {
+      format: "CODE128",
+      lineColor: "#18203b",
+      width: 2,
+      height: 52,
+      displayValue: true,
+      font: "Inter, sans-serif",
+      fontSize: 12,
+      textMargin: 3
+    });
+  } catch(e) {
+    console.error("Barcode rendering error:", e);
+  }
+
+  // Render QR Code
+  const qrContainer = document.getElementById("labelQrCode");
+  qrContainer.innerHTML = "";
+  try {
+    qrCodeInstance = new QRCode(qrContainer, {
+      text: sku,
+      width: 90,
+      height: 90,
+      colorDark: "#18203b",
+      colorLight: "#ffffff",
+      correctLevel: QRCode.CorrectLevel.M
+    });
+  } catch(e) {
+    console.error("QR Code rendering error:", e);
+  }
+
+  const modal = new bootstrap.Modal(document.getElementById('barcodeModal'));
+  modal.show();
+}
+
+function printBarcodeLabel() {
+  const content = document.getElementById('printableBarcodeLabel').innerHTML;
+  const printWin = window.open('', '_blank', 'width=500,height=600');
+  printWin.document.open();
+  printWin.document.write(`
+    <!doctype html>
+    <html>
+      <head>
+        <title>Print Label</title>
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+        <style>
+          body { font-family: Inter, sans-serif; text-align: center; margin: 20px; }
+          .label-tag { border: 2px solid #000; border-radius: 12px; padding: 20px; display: inline-block; max-width: 380px; }
+          h3 { font-size: 18px; margin: 6px 0; font-weight: 800; }
+          svg { max-width: 100%; height: auto; }
+          @media print { body { margin: 0; } }
+        </style>
+      </head>
+      <body onload="window.print(); window.close();">
+        <div class="label-tag">${content}</div>
+      </body>
+    </html>
+  `);
+  printWin.document.close();
+}
+</script>
 {% endblock %}

@@ -734,3 +734,121 @@ def ai_report(request):
     from .ai_services import generate_executive_report
     report_text = generate_executive_report()
     return JsonResponse({"report": report_text})
+
+
+# ---------------------------------------------------------------------------
+#  Barcode & QR Code Scanner
+# ---------------------------------------------------------------------------
+
+@login_required
+def barcode_scanner(request):
+    """Camera-based Barcode and QR code scanner page for rapid warehouse inventory."""
+    return render(request, "inventory/scanner.html")
+
+
+@login_required
+def api_product_scan(request):
+    """Lookup product details by scanned SKU, ID, or QR code content."""
+    code = request.GET.get("code", "").strip()
+    if not code:
+        return JsonResponse({"found": False, "error": "No scan code provided."}, status=400)
+
+    # Clean code: if QR code contains full URL or path, extract last segment
+    cleaned = code
+    if "/" in cleaned:
+        cleaned = cleaned.rstrip("/").split("/")[-1]
+
+    # Look up product by SKU (exact or case-insensitive) or by ID
+    product = Product.objects.filter(is_active=True).filter(
+        Q(sku__iexact=code) | Q(sku__iexact=cleaned) | Q(name__iexact=code)
+    ).select_related("category", "warehouse", "supplier").first()
+
+    if not product and cleaned.isdigit():
+        product = Product.objects.filter(is_active=True, pk=int(cleaned)).select_related("category", "warehouse", "supplier").first()
+
+    if not product:
+        return JsonResponse({
+            "found": False,
+            "code": code,
+            "message": f"No active product found matching code '{code}'.",
+        })
+
+    status_badge = "In Stock"
+    badge_class = "status-good"
+    if product.current_stock == 0:
+        status_badge = "Out of Stock"
+        badge_class = "status-out"
+    elif product.needs_reorder:
+        status_badge = "Low Stock"
+        badge_class = "status-low"
+
+    return JsonResponse({
+        "found": True,
+        "product": {
+            "id": product.pk,
+            "sku": product.sku,
+            "name": product.name,
+            "stock": product.current_stock,
+            "reorder_level": product.reorder_level,
+            "target_stock": product.target_stock,
+            "unit_price": str(product.unit_price),
+            "category": product.category.name if product.category else "Unassigned",
+            "warehouse": product.warehouse.name if product.warehouse else "Unassigned",
+            "warehouse_code": product.warehouse.code if product.warehouse else "",
+            "supplier": product.supplier.name if product.supplier else "Unassigned",
+            "status_badge": status_badge,
+            "badge_class": badge_class,
+            "edit_url": f"/products/{product.pk}/edit/",
+            "movement_url": f"/products/{product.pk}/stock/",
+        }
+    })
+
+
+@login_required
+@require_POST
+def api_quick_stock_movement(request):
+    """Record stock movement directly from barcode scanner."""
+    if not request.user.is_staff:
+        return JsonResponse({"error": "Permission denied. Staff access required."}, status=403)
+
+    try:
+        body = json.loads(request.body)
+    except (json.JSONDecodeError, ValueError):
+        return JsonResponse({"error": "Invalid request body."}, status=400)
+
+    product_id = body.get("product_id")
+    movement_type = body.get("type", "").upper()
+    quantity = body.get("quantity")
+    note = body.get("note", "").strip() or "Scanned via Camera Barcode Scanner"
+
+    if movement_type not in ["IN", "OUT"]:
+        return JsonResponse({"error": "Movement type must be 'IN' or 'OUT'."}, status=400)
+
+    try:
+        quantity = int(quantity)
+        if quantity <= 0:
+            raise ValueError()
+    except (TypeError, ValueError):
+        return JsonResponse({"error": "Quantity must be a positive integer."}, status=400)
+
+    product = get_object_or_404(Product, pk=product_id, is_active=True)
+
+    try:
+        record_stock_movement(
+            product_id=product.pk,
+            movement_type=movement_type,
+            quantity=quantity,
+            note=note,
+            user=request.user,
+        )
+    except ValidationError as e:
+        msg = e.message if hasattr(e, "message") else str(e)
+        return JsonResponse({"error": str(msg)}, status=400)
+
+    product.refresh_from_db()
+    return JsonResponse({
+        "success": True,
+        "message": f"Successfully recorded {movement_type} of {quantity} units for {product.name}.",
+        "new_stock": product.current_stock,
+        "product_id": product.pk,
+    })

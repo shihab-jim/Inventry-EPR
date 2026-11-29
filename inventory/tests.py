@@ -316,3 +316,34 @@ class InventoryTests(TestCase):
         res_del = self.client.post(reverse("inventory:category_delete", args=[cat.pk]))
         self.assertEqual(res_del.status_code, 302)
         self.assertFalse(Category.objects.filter(pk=cat.pk).exists())
+
+    def test_barcode_scanner_and_quick_movement(self):
+        self.client.force_login(self.admin)
+        import json
+        # 1. Scanner view
+        res = self.client.get(reverse("inventory:scanner"))
+        self.assertEqual(res.status_code, 200)
+
+        # 2. Product scan endpoint with valid SKU
+        res_scan = self.client.get(reverse("inventory:api_product_scan") + f"?code={self.product.sku}")
+        self.assertEqual(res_scan.status_code, 200)
+        data = res_scan.json()
+        self.assertTrue(data["found"])
+        self.assertEqual(data["product"]["name"], self.product.name)
+
+        # 3. Quick stock movement IN via scanner API
+        init_stock = self.product.current_stock
+        res_move = self.client.post(
+            reverse("inventory:api_quick_movement"),
+            data=json.dumps({
+                "product_id": self.product.pk,
+                "type": "IN",
+                "quantity": 5,
+                "note": "Scanner test",
+            }),
+            content_type="application/json"
+        )
+        self.assertEqual(res_move.status_code, 200)
+        self.assertEqual(res_move.json()["new_stock"], init_stock + 5)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.current_stock, init_stock + 5)

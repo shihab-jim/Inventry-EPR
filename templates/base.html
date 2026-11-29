@@ -196,6 +196,7 @@ h1,h2,h3,h4 {font-weight:800;letter-spacing:-.035em}
       <a href="{% url 'inventory:purchase_orders' %}" class="menu-item {% if request.resolver_match.url_name == 'purchase_orders' %}active{% endif %}"><i class="bi bi-cart-check"></i><span>Purchase Orders</span></a>
       <a href="{% url 'inventory:movements' %}" class="menu-item {% if request.resolver_match.url_name == 'movements' %}active{% endif %}"><i class="bi bi-arrow-left-right"></i><span>Stock Movements</span></a>
       <a href="{% url 'inventory:reorder_rules' %}" class="menu-item {% if request.resolver_match.url_name == 'reorder_rules' or request.resolver_match.url_name == 'reorder_rule_edit' %}active{% endif %}"><i class="bi bi-sliders"></i><span>Reorder Rules</span></a>
+      <a href="{% url 'inventory:scanner' %}" class="menu-item {% if request.resolver_match.url_name == 'scanner' %}active{% endif %}"><i class="bi bi-upc-scan"></i><span>Barcode Scanner</span></a>
       <a href="{% url 'inventory:reports' %}" class="menu-item {% if request.resolver_match.url_name == 'reports' %}active{% endif %}"><i class="bi bi-bar-chart"></i><span>Reports</span></a>
       <a href="{% url 'inventory:settings' %}" class="menu-item {% if request.resolver_match.url_name == 'settings' or request.resolver_match.url_name == 'profile' or request.resolver_match.url_name == 'change_password' %}active{% endif %}"><i class="bi bi-gear"></i><span>Settings</span></a>
       <a href="#" class="menu-item" onclick="event.preventDefault();document.body.classList.remove('menu-open');document.getElementById('aiChatToggle').click()"><i class="bi bi-robot"></i><span>AI Assistant</span><span class="tiny-count" style="margin-left:auto">NEW</span></a>
@@ -224,6 +225,7 @@ h1,h2,h3,h4 {font-weight:800;letter-spacing:-.035em}
       </div>
       <div class="header-actions">
         <form class="header-search" action="{% url 'inventory:products' %}" method="get" role="search"><i class="bi bi-search"></i><input type="search" name="q" placeholder="Search products or SKU..." aria-label="Search products"><button type="submit" aria-label="Submit search"><i class="bi bi-arrow-right"></i></button></form>
+        <a class="notification-button" href="{% url 'inventory:scanner' %}" title="Open Barcode & QR Scanner" aria-label="Open Barcode Scanner"><i class="bi bi-upc-scan"></i></a>
         <a class="notification-button" href="{% url 'inventory:products' %}?status=low" title="Low-stock notifications" aria-label="Low-stock notifications"><i class="bi bi-bell"></i>{% if nav_low_stock_count %}<span class="notification-dot"></span>{% endif %}</a>
         <div class="top-avatar-wrap" onclick="event.stopPropagation();document.getElementById('topAvatarDropdown').classList.toggle('show')">
           <div class="top-avatar" title="{{ request.user.username }}">{{ request.user.username|slice:':1'|upper }}</div>

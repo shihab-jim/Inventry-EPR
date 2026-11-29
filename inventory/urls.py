@@ -42,4 +42,7 @@ urlpatterns = [
     path("profile/users/<int:pk>/delete/", views.admin_user_delete, name="admin_user_delete"),
     path("ai/chat/", views.ai_chat, name="ai_chat"),
     path("ai/report/", views.ai_report, name="ai_report"),
+    path("scanner/", views.barcode_scanner, name="scanner"),
+    path("api/scan/", views.api_product_scan, name="api_product_scan"),
+    path("api/quick-movement/", views.api_quick_stock_movement, name="api_quick_movement"),
 ]
