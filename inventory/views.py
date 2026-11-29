@@ -185,18 +185,12 @@ def product_delete(request, pk):
     product = get_object_or_404(Product, pk=pk)
     name = product.name
     sku = product.sku
-    has_history = product.movements.exists() or product.requisitions.exists()
-    if has_history:
-        product.is_active = False
-        product.save(update_fields=["is_active", "updated_at"])
-        messages.info(
-            request,
-            f"Product '{sku} - {name}' has transaction records and cannot be permanently deleted. "
-            f"It has been archived/deactivated instead."
-        )
-    else:
+    with transaction.atomic():
+        PurchaseOrder.objects.filter(requisition__product=product).delete()
+        product.requisitions.all().delete()
+        product.movements.all().delete()
         product.delete()
-        messages.success(request, f"Product '{sku} - {name}' was deleted.")
+    messages.success(request, f"Product '{sku} - {name}' was permanently deleted from inventory.")
     return redirect("inventory:products")
 
 

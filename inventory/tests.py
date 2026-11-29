@@ -240,12 +240,13 @@ class InventoryTests(TestCase):
         self.assertEqual(res.status_code, 302)
         self.assertFalse(Product.objects.filter(sku="CLEAN-01").exists())
 
-        # Product with movements -> archived
+        # Product with movements & requisitions -> purged and permanently deleted
         record_stock_movement(product_id=self.product.pk, movement_type="IN", quantity=10, user=self.admin)
-        res_archive = self.client.post(reverse("inventory:product_delete", args=[self.product.pk]))
-        self.assertEqual(res_archive.status_code, 302)
-        self.product.refresh_from_db()
-        self.assertFalse(self.product.is_active)
+        PurchaseRequisition.objects.create(product=self.product, quantity=5, status="DRAFT")
+        prod_pk = self.product.pk
+        res_del = self.client.post(reverse("inventory:product_delete", args=[prod_pk]))
+        self.assertEqual(res_del.status_code, 302)
+        self.assertFalse(Product.objects.filter(pk=prod_pk).exists())
 
     def test_requisition_delete(self):
         self.client.force_login(self.admin)

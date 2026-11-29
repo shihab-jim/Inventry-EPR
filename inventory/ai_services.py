@@ -332,7 +332,7 @@ def _call_gemini_api(contents, system_instruction=None, timeout=12):
     if not api_key:
         return None
 
-    models = ["gemini-3-flash-preview", "gemini-3.1-flash-lite-preview"]
+    models = ["gemini-3-flash-preview", "gemini-2.5-flash", "gemini-3.1-flash-lite-preview"]
     payload = {"contents": contents}
     if system_instruction:
         payload["system_instruction"] = {"parts": [{"text": system_instruction}]}
