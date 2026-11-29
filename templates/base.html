@@ -2081,9 +2081,7 @@
           </button>
           <a class="notification-button" href="{% url 'inventory:scanner' %}" title="Open Barcode & QR Scanner"
             aria-label="Open Barcode Scanner"><i class="bi bi-upc-scan"></i></a>
-          <a class="notification-button" href="{% url 'inventory:products' %}?status=low"
-            title="Low-stock notifications" aria-label="Low-stock notifications"><i class="bi bi-bell"></i>{% if
-            nav_low_stock_count %}<span class="notification-dot"></span>{% endif %}</a>
+          <a class="notification-button" href="{% url 'inventory:products' %}?status=low" title="Low-stock notifications" aria-label="Low-stock notifications"><i class="bi bi-bell"></i>{% if nav_low_stock_count %}<span class="notification-dot"></span>{% endif %}</a>
           <div class="top-avatar-wrap"
             onclick="event.stopPropagation();document.getElementById('topAvatarDropdown').classList.toggle('show')">
             <div class="top-avatar" title="{{ request.user.username }}">{{ request.user.username|slice:':1'|upper }}
