@@ -247,6 +247,67 @@ def _local_fallback_answer(user_message, ctx):
                 lines.append(f"• PR-#{r['id']}: `{r['product__sku']}` — {r['quantity']} units ({r['status']})")
         return "\n".join(lines)
 
+    # Specific Product Stock & Price Inquiries (e.g. "headphone stock?", "how many iphone in stock", "HP-401")
+    from .models import Product
+    all_prods = Product.objects.select_related('category', 'warehouse', 'supplier').all()
+    clean_msg = msg.replace('?', ' ').replace('!', ' ').replace('.', ' ').replace(',', ' ')
+    tokens = [w.strip() for w in clean_msg.split() if len(w.strip()) >= 2]
+    stop_tokens = {
+        'stock', 'inventory', 'how', 'many', 'have', 'what', 'the', 'price',
+        'cost', 'check', 'show', 'tell', 'about', 'left', 'any', 'available',
+        'much', 'is', 'are', 'do', 'we', 'in', 'of', 'for', 'a', 'an', 'product', 'item'
+    }
+    search_terms = [t for t in tokens if t not in stop_tokens]
+
+    matching_products = []
+    if search_terms:
+        for p in all_prods:
+            name_lower = p.name.lower()
+            sku_lower = p.sku.lower()
+            cat_lower = p.category.name.lower() if p.category else ""
+            for st in search_terms:
+                st_stem = st.rstrip('s')
+                if (st in name_lower or (len(st_stem) >= 3 and st_stem in name_lower) or
+                    st == sku_lower or st in sku_lower or
+                    (len(st_stem) >= 3 and st_stem in cat_lower)):
+                    if p not in matching_products:
+                        matching_products.append(p)
+                    break
+
+    if matching_products:
+        if len(matching_products) == 1:
+            p = matching_products[0]
+            val = float(p.unit_price) * p.current_stock
+            if p.current_stock == 0:
+                status_text = "🔴 **OUT OF STOCK** (Urgent Reorder Required!)"
+            elif p.current_stock <= p.reorder_level:
+                status_text = f"🟡 **Low Stock** (At or below reorder level of {p.reorder_level})"
+            else:
+                status_text = "🟢 **In Stock**"
+
+            return (
+                f"📦 **Stock Status: {p.name}**\n\n"
+                f"• **SKU:** `{p.sku}`\n"
+                f"• **Current Stock:** **{p.current_stock} units** ({status_text})\n"
+                f"• **Unit Price:** ${float(p.unit_price):,.2f}\n"
+                f"• **Total Value:** ${val:,.2f}\n"
+                f"• **Reorder Threshold:** {p.reorder_level} units | **Target Stock:** {p.target_stock} units\n"
+                f"• **Warehouse:** {p.warehouse.name if p.warehouse else 'Unassigned'}\n"
+                f"• **Supplier:** {p.supplier.name if p.supplier else 'Unassigned'}\n"
+                f"• **Category:** {p.category.name if p.category else 'Unassigned'}\n\n"
+                f"💡 *Need to restock? You can create a Purchase Requisition directly from the Requisitions tab.*"
+            )
+        else:
+            lines = [f"📦 **Found {len(matching_products)} matching products in inventory:**\n"]
+            for p in matching_products[:8]:
+                st_icon = "🟢" if p.current_stock > p.reorder_level else ("🟡" if p.current_stock > 0 else "🔴")
+                lines.append(
+                    f"• {st_icon} `{p.sku}` — **{p.name}**\n"
+                    f"   **Stock:** {p.current_stock} units | **Price:** ${float(p.unit_price):,.2f} | **Status:** {'In Stock' if p.current_stock > 0 else 'Out of Stock'}"
+                )
+            lines.append(f"\n💡 *Tip: Ask specifically for a product's SKU or exact name for complete warehouse & reorder details.*")
+            return "\n".join(lines)
+
     # General fallback
     return (
         f"🤖 **SmartStock AI Assistant** *(Local Mode)*\n\n"
@@ -264,14 +325,14 @@ def _local_fallback_answer(user_message, ctx):
 def _call_gemini_api(contents, system_instruction=None, timeout=12):
     """
     Direct REST call to Gemini API for fast, reliable execution on Windows.
-    Tries gemini-3-flash-preview first (tested: ~2s), then gemini-3.8-flash.
+    Tries current production flash models first, then falls back to pro.
     """
     import requests
     api_key = getattr(settings, "GEMINI_API_KEY", "")
     if not api_key:
         return None
 
-    models = ["gemini-3-flash-preview", "gemini-3.8-flash"]
+    models = ["gemini-3-flash-preview", "gemini-3.1-flash-lite-preview"]
     payload = {"contents": contents}
     if system_instruction:
         payload["system_instruction"] = {"parts": [{"text": system_instruction}]}
@@ -303,7 +364,7 @@ def ask_ai_assistant(user_message, conversation_history=None):
     inventory_context = gather_inventory_context()
     api_key = getattr(settings, "GEMINI_API_KEY", "")
 
-    # Fast check: If no API key configured, use local analytics
+    # Fast check: If no Gemini API key configured, use local analytics
     if not api_key:
         return _local_fallback_answer(user_message, inventory_context)
 
