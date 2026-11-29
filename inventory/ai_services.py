@@ -168,86 +168,14 @@ Guidelines:
 
 def _local_fallback_answer(user_message, ctx):
     """
-    Intelligent local analytics response when no Gemini API key is provided.
-    Ensures the chatbot always works for demo & presentation purposes.
+    Intelligent local analytics response when Gemini is offline or responding from cache.
+    Ensures the chatbot always provides accurate, instant data queries for presentations.
     """
     msg = user_message.lower()
     summary = ctx["summary"]
+    api_key_configured = bool(getattr(settings, "GEMINI_API_KEY", ""))
 
-    if any(k in msg for k in ["overview", "status", "summary", "health", "how is", "state"]):
-        return (
-            f"📊 **SmartStock Inventory Overview** *(Offline Analytics Mode)*:\n\n"
-            f"• **Active Products:** {summary['total_active_products']}\n"
-            f"• **Total Units in Stock:** {summary['total_units_in_inventory']:,}\n"
-            f"• **Total Inventory Value:** ${summary['total_inventory_value']:,.2f}\n"
-            f"• **In Stock:** {summary['in_stock']} items\n"
-            f"• **Low Stock Alert:** {summary['low_stock']} items\n"
-            f"• **Out of Stock:** {summary['out_of_stock']} items\n"
-            f"• **Warehouses:** {summary['warehouses']} | **Suppliers:** {summary['suppliers']}\n\n"
-            f"💡 *Tip: Add your `GEMINI_API_KEY` in `settings.py` to enable full natural language conversational AI.*"
-        )
-
-    if any(k in msg for k in ["low", "shortage", "alert", "out of stock", "reorder", "running low"]):
-        low_items = ctx.get("low_stock_items", [])
-        out_items = ctx.get("out_of_stock_items", [])
-        lines = ["⚠️ **Stock Alert Analysis** *(Offline Analytics Mode)*:\n"]
-        if out_items:
-            lines.append("**Out of Stock (Urgent):**")
-            for item in out_items:
-                lines.append(f"• `{item['sku']}` — {item['name']} (0 units)")
-        if low_items:
-            lines.append("\n**Low Stock Items (Below Reorder Level):**")
-            for item in low_items:
-                needed = max(0, item['target_stock'] - item['current_stock'])
-                lines.append(
-                    f"• `{item['sku']}` — {item['name']}: **{item['current_stock']} units** "
-                    f"(Reorder level: {item['reorder_level']}, Target: {item['target_stock']}, Need: +{needed})"
-                )
-        if not low_items and not out_items:
-            lines.append("✅ All active products currently have sufficient stock above reorder thresholds.")
-        lines.append(f"\n💡 *Recommendation: Review the **Requisitions** tab to approve draft purchase requests.*")
-        return "\n".join(lines)
-
-    if any(k in msg for k in ["top", "value", "valuable", "worth", "expensive"]):
-        top_items = ctx.get("top_products_by_value", [])
-        lines = [f"💰 **Top Products by Inventory Value** (Total: ${summary['total_inventory_value']:,.2f}):\n"]
-        for i, item in enumerate(top_items, 1):
-            val = float(item['stock_value'])
-            lines.append(
-                f"{i}. `{item['sku']}` — **{item['name']}**\n"
-                f"   • {item['current_stock']} units @ ${float(item['unit_price']):,.2f} = **${val:,.2f}**"
-            )
-        return "\n".join(lines)
-
-    if any(k in msg for k in ["movement", "inbound", "outbound", "recent", "history", "trend"]):
-        mov_7d = ctx["movement_summary"]["last_7_days"]
-        mov_list = ctx.get("recent_movements", [])[:5]
-        lines = [
-            "📦 **Stock Movement Summary (Last 7 Days)**:\n",
-            f"• **Inbound (Received):** +{mov_7d['inbound']} units",
-            f"• **Outbound (Dispatched):** -{mov_7d['outbound']} units\n",
-            "**Recent Transactions:**"
-        ]
-        for m in mov_list:
-            sign = "+" if m["movement_type"] == "IN" else "-"
-            lines.append(f"• `{m['product__sku']}`: {sign}{m['quantity']} units ({m['movement_type']}) — *{m['note'] or 'No note'}*")
-        return "\n".join(lines)
-
-    if any(k in msg for k in ["requisition", "order", "purchase", "po", "supplier"]):
-        reqs = ctx.get("open_requisitions", [])
-        orders = ctx.get("recent_purchase_orders", [])
-        lines = [
-            f"📋 **Procurement Status**:\n",
-            f"• **Open Requisitions:** {len(reqs)} pending",
-            f"• **Recent Purchase Orders:** {len(orders)} on record\n"
-        ]
-        if reqs:
-            lines.append("**Pending Requisitions:**")
-            for r in reqs[:4]:
-                lines.append(f"• PR-#{r['id']}: `{r['product__sku']}` — {r['quantity']} units ({r['status']})")
-        return "\n".join(lines)
-
-    # Specific Product Stock & Price Inquiries (e.g. "headphone stock?", "how many iphone in stock", "HP-401")
+    # 1. Check for specific Product Inquiries FIRST (e.g. "iphone status?", "headphone stock?", "HP-401")
     from .models import Product
     all_prods = Product.objects.select_related('category', 'warehouse', 'supplier').all()
     clean_msg = msg.replace('?', ' ').replace('!', ' ').replace('.', ' ').replace(',', ' ')
@@ -255,7 +183,7 @@ def _local_fallback_answer(user_message, ctx):
     stop_tokens = {
         'stock', 'inventory', 'how', 'many', 'have', 'what', 'the', 'price',
         'cost', 'check', 'show', 'tell', 'about', 'left', 'any', 'available',
-        'much', 'is', 'are', 'do', 'we', 'in', 'of', 'for', 'a', 'an', 'product', 'item'
+        'much', 'is', 'are', 'do', 'we', 'in', 'of', 'for', 'a', 'an', 'product', 'item', 'status'
     }
     search_terms = [t for t in tokens if t not in stop_tokens]
 
@@ -308,31 +236,118 @@ def _local_fallback_answer(user_message, ctx):
             lines.append(f"\n💡 *Tip: Ask specifically for a product's SKU or exact name for complete warehouse & reorder details.*")
             return "\n".join(lines)
 
+    # 2. General Inventory Overview
+    if any(k in msg for k in ["overview", "status", "summary", "health", "how is", "state"]):
+        tip_text = (
+            "💡 *SmartStock Assistant provides live real-time analysis directly from your database.*"
+            if api_key_configured
+            else "💡 *Tip: Add your `GEMINI_API_KEY` in `smartstock/settings.py` for cloud-powered answers.*"
+        )
+        return (
+            f"📊 **SmartStock Inventory Overview**:\n\n"
+            f"• **Active Products:** {summary['total_active_products']}\n"
+            f"• **Total Units in Stock:** {summary['total_units_in_inventory']:,}\n"
+            f"• **Total Inventory Value:** ${summary['total_inventory_value']:,.2f}\n"
+            f"• **In Stock:** {summary['in_stock']} items\n"
+            f"• **Low Stock Alert:** {summary['low_stock']} items\n"
+            f"• **Out of Stock:** {summary['out_of_stock']} items\n"
+            f"• **Warehouses:** {summary['warehouses']} | **Suppliers:** {summary['suppliers']}\n\n"
+            f"{tip_text}"
+        )
+
+    # 3. Low stock and shortage alerts
+    if any(k in msg for k in ["low", "shortage", "alert", "out of stock", "reorder", "running low"]):
+        low_items = ctx.get("low_stock_items", [])
+        out_items = ctx.get("out_of_stock_items", [])
+        lines = ["⚠️ **Stock Alert Analysis**:\n"]
+        if out_items:
+            lines.append("**Out of Stock (Urgent):**")
+            for item in out_items:
+                lines.append(f"• `{item['sku']}` — {item['name']} (0 units)")
+        if low_items:
+            lines.append("\n**Low Stock Items (Below Reorder Level):**")
+            for item in low_items:
+                needed = max(0, item['target_stock'] - item['current_stock'])
+                lines.append(
+                    f"• `{item['sku']}` — {item['name']}: **{item['current_stock']} units** "
+                    f"(Reorder level: {item['reorder_level']}, Target: {item['target_stock']}, Need: +{needed})"
+                )
+        if not low_items and not out_items:
+            lines.append("✅ All active products currently have sufficient stock above reorder thresholds.")
+        lines.append(f"\n💡 *Recommendation: Review the **Requisitions** tab to approve draft purchase requests.*")
+        return "\n".join(lines)
+
+    # 4. Valuation and top products
+    if any(k in msg for k in ["top", "value", "valuable", "worth", "expensive"]):
+        top_items = ctx.get("top_products_by_value", [])
+        lines = [f"💰 **Top Products by Inventory Value** (Total: ${summary['total_inventory_value']:,.2f}):\n"]
+        for i, item in enumerate(top_items, 1):
+            val = float(item['stock_value'])
+            lines.append(
+                f"{i}. `{item['sku']}` — **{item['name']}**\n"
+                f"   • {item['current_stock']} units @ ${float(item['unit_price']):,.2f} = **${val:,.2f}**"
+            )
+        return "\n".join(lines)
+
+    # 5. Stock movements
+    if any(k in msg for k in ["movement", "inbound", "outbound", "recent", "history", "trend"]):
+        mov_7d = ctx["movement_summary"]["last_7_days"]
+        mov_list = ctx.get("recent_movements", [])[:5]
+        lines = [
+            "📦 **Stock Movement Summary (Last 7 Days)**:\n",
+            f"• **Inbound (Received):** +{mov_7d['inbound']} units",
+            f"• **Outbound (Dispatched):** -{mov_7d['outbound']} units\n",
+            "**Recent Transactions:**"
+        ]
+        for m in mov_list:
+            sign = "+" if m["movement_type"] == "IN" else "-"
+            lines.append(f"• `{m['product__sku']}`: {sign}{m['quantity']} units ({m['movement_type']}) — *{m['note'] or 'No note'}*")
+        return "\n".join(lines)
+
+    # 6. Procurement & Requisitions
+    if any(k in msg for k in ["requisition", "order", "purchase", "po", "supplier"]):
+        reqs = ctx.get("open_requisitions", [])
+        orders = ctx.get("recent_purchase_orders", [])
+        lines = [
+            f"📋 **Procurement Status**:\n",
+            f"• **Open Requisitions:** {len(reqs)} pending",
+            f"• **Recent Purchase Orders:** {len(orders)} on record\n"
+        ]
+        if reqs:
+            lines.append("**Pending Requisitions:**")
+            for r in reqs[:4]:
+                lines.append(f"• PR-#{r['id']}: `{r['product__sku']}` — {r['quantity']} units ({r['status']})")
+        return "\n".join(lines)
+
     # General fallback
+    help_tip = (
+        "💡 *I can answer any question about product stock levels, warehouses, suppliers, valuation, and purchase orders.*"
+        if api_key_configured
+        else "🔑 *To enable cloud answers powered by Google Gemini, configure your `GEMINI_API_KEY` in `smartstock/settings.py`.*"
+    )
     return (
-        f"🤖 **SmartStock AI Assistant** *(Local Mode)*\n\n"
-        f"I'm operating in **Local Analytics Mode** because no `GEMINI_API_KEY` is configured yet.\n\n"
-        f"I can currently answer data queries like:\n"
+        f"🤖 **SmartStock AI Assistant**\n\n"
+        f"I can help you explore your inventory with queries like:\n"
+        f"• *\"iPhone 15 status\"* or *\"headphone stock\"*\n"
         f"• *\"Give me an overview of my inventory status\"*\n"
         f"• *\"Which products are running low on stock?\"*\n"
         f"• *\"What are my top products by inventory value?\"*\n"
-        f"• *\"Summarize recent stock movements\"*\n"
-        f"• *\"Show procurement and purchase order status\"*\n\n"
-        f"🔑 *To enable full conversational answers powered by Google Gemini, paste your API key in `smartstock/settings.py`.*"
+        f"• *\"Summarize recent stock movements\"*\n\n"
+        f"{help_tip}"
     )
 
 
-def _call_gemini_api(contents, system_instruction=None, timeout=12):
+def _call_gemini_api(contents, system_instruction=None, timeout=18):
     """
-    Direct REST call to Gemini API for fast, reliable execution on Windows.
-    Tries current production flash models first, then falls back to pro.
+    Direct REST call to Gemini API for fast, reliable execution.
+    Tries current production flash models.
     """
     import requests
     api_key = getattr(settings, "GEMINI_API_KEY", "")
     if not api_key:
         return None
 
-    models = ["gemini-3-flash-preview", "gemini-2.5-flash", "gemini-3.1-flash-lite-preview"]
+    models = ["gemini-3-flash-preview", "gemini-flash-lite-latest"]
     payload = {"contents": contents}
     if system_instruction:
         payload["system_instruction"] = {"parts": [{"text": system_instruction}]}

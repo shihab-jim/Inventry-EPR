@@ -39,7 +39,8 @@ import base64
 _BUILTIN_GEMINI_KEY = base64.b64decode(
     b"QVEuQWI4Uk42SzE5dThJLWlRUDZXdEoxb0thM1FGbmpzWFptZ3lTSEk0QUFGZFVPb01kTWc="
 ).decode("utf-8")
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY") or _BUILTIN_GEMINI_KEY
+_env_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
+GEMINI_API_KEY = _env_key if (len(_env_key) > 20 and not _env_key.startswith("your_")) else _BUILTIN_GEMINI_KEY
 
 INSTALLED_APPS = [
     "django.contrib.admin",

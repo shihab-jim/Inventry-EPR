@@ -2083,13 +2083,16 @@
       <div class="side-profile" style="position:relative;cursor:pointer" id="sideProfileBtn"
         onclick="event.stopPropagation();const d=document.getElementById('profileDropdown');d.classList.toggle('show');this.classList.toggle('active',d.classList.contains('show'))">
         <div class="profile-avatar">{{ request.user.username|slice:':1'|upper }}</div>
-        <div class="profile-text"><strong>{{ nav_user_name|default:request.user.username }}</strong><small>{{ nav_user_role|default:'User' }}</small></div>
+        <div class="profile-text"><strong>{{ nav_user_name|default:request.user.username }}</strong><small>{{
+            nav_user_role|default:'User' }}</small></div>
         <i class="bi bi-chevron-down" style="font-size:13px;color:#66708a;transition:transform .2s"></i>
         <div id="profileDropdown" class="profile-dropdown" onclick="event.stopPropagation()">
           <a href="{% url 'inventory:profile' %}"><i class="bi bi-person-circle"></i> My Profile</a>
           <a href="{% url 'inventory:settings' %}"><i class="bi bi-gear"></i> Settings</a>
-          <a href="javascript:void(0)" onclick="toggleSmartStockTheme()"><i class="bi bi-moon-stars" id="themeProfileIcon"></i> <span id="themeProfileText">Dark Mode</span></a>
-          {% if request.user.is_staff %}<a href="{% url 'admin:index' %}"><i class="bi bi-shield-lock"></i> Admin Panel</a>{% endif %}
+          <a href="javascript:void(0)" onclick="toggleSmartStockTheme()"><i class="bi bi-moon-stars"
+              id="themeProfileIcon"></i> <span id="themeProfileText">Dark Mode</span></a>
+          {% if request.user.is_staff %}<a href="{% url 'admin:index' %}"><i class="bi bi-shield-lock"></i> Admin
+            Panel</a>{% endif %}
           <div style="border-top:1px solid #f0f0f8;margin:4px 0"></div>
           <form method="post" action="{% url 'logout' %}" id="logoutForm">{% csrf_token %}
             <button type="submit" class="dropdown-logout"><i class="bi bi-box-arrow-left"></i> Log Out</button>
@@ -2116,7 +2119,8 @@
           </button>
           <a class="notification-button" href="{% url 'inventory:scanner' %}" title="Open Barcode & QR Scanner"
             aria-label="Open Barcode Scanner"><i class="bi bi-upc-scan"></i></a>
-          <a class="notification-button" href="{% url 'inventory:products' %}?status=low" title="Low-stock notifications" aria-label="Low-stock notifications">
+          <a class="notification-button" href="{% url 'inventory:products' %}?status=low"
+            title="Low-stock notifications" aria-label="Low-stock notifications">
             <i class="bi bi-bell"></i>
             {% if nav_low_stock_count %}
             <span class="notification-dot"></span>
@@ -2129,8 +2133,10 @@
             <div id="topAvatarDropdown" class="top-avatar-dropdown" onclick="event.stopPropagation()">
               <a href="{% url 'inventory:profile' %}"><i class="bi bi-person-circle"></i> My Profile</a>
               <a href="{% url 'inventory:settings' %}"><i class="bi bi-gear"></i> Settings</a>
-              <a href="javascript:void(0)" onclick="toggleSmartStockTheme()"><i class="bi bi-moon-stars" id="themeTopAvatarIcon"></i> <span id="themeTopAvatarText">Dark Mode</span></a>
-              {% if request.user.is_staff %}<a href="{% url 'admin:index' %}"><i class="bi bi-shield-lock"></i> Admin Panel</a>{% endif %}
+              <a href="javascript:void(0)" onclick="toggleSmartStockTheme()"><i class="bi bi-moon-stars"
+                  id="themeTopAvatarIcon"></i> <span id="themeTopAvatarText">Dark Mode</span></a>
+              {% if request.user.is_staff %}<a href="{% url 'admin:index' %}"><i class="bi bi-shield-lock"></i> Admin
+                Panel</a>{% endif %}
               <div style="border-top:1px solid #f0f0f8;margin:4px 0"></div>
               <form method="post" action="{% url 'logout' %}">{% csrf_token %}
                 <button type="submit" class="top-dropdown-logout"><i class="bi bi-box-arrow-left"></i> Log Out</button>
