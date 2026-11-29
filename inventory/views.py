@@ -140,7 +140,12 @@ def product_list(request):
 @login_required
 @staff_required
 def product_create(request):
-    form = ProductForm(request.POST or None)
+    initial = {}
+    if request.method == "GET":
+        sku = request.GET.get("sku", "").strip()
+        if sku:
+            initial["sku"] = sku
+    form = ProductForm(request.POST or None, initial=initial)
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
             product = form.save()
@@ -743,7 +748,14 @@ def ai_report(request):
 @login_required
 def barcode_scanner(request):
     """Camera-based Barcode and QR code scanner page for rapid warehouse inventory."""
-    return render(request, "inventory/scanner.html")
+    categories = Category.objects.all()
+    warehouses = Warehouse.objects.all()
+    suppliers = Supplier.objects.all()
+    return render(request, "inventory/scanner.html", {
+        "categories": categories,
+        "warehouses": warehouses,
+        "suppliers": suppliers,
+    })
 
 
 @login_required
@@ -851,4 +863,75 @@ def api_quick_stock_movement(request):
         "message": f"Successfully recorded {movement_type} of {quantity} units for {product.name}.",
         "new_stock": product.current_stock,
         "product_id": product.pk,
+    })
+
+
+@login_required
+@staff_required
+@require_POST
+def api_product_quick_create(request):
+    """AJAX endpoint to quickly register a new product directly from barcode scanner."""
+    try:
+        body = json.loads(request.body)
+    except (json.JSONDecodeError, ValueError):
+        return JsonResponse({"error": "Invalid request body."}, status=400)
+
+    sku = body.get("sku", "").strip()
+    name = body.get("name", "").strip()
+    category_id = body.get("category_id")
+    warehouse_id = body.get("warehouse_id")
+    supplier_id = body.get("supplier_id")
+    unit_price = body.get("unit_price", "0")
+    try:
+        reorder_level = int(body.get("reorder_level", 10))
+        target_stock = int(body.get("target_stock", 50))
+    except (ValueError, TypeError):
+        return JsonResponse({"error": "Reorder level and target stock must be integers."}, status=400)
+
+    if not sku:
+        return JsonResponse({"error": "SKU / Barcode is required."}, status=400)
+    if not name:
+        return JsonResponse({"error": "Product name is required."}, status=400)
+
+    if Product.objects.filter(sku__iexact=sku).exists():
+        return JsonResponse({"error": f"Product with SKU '{sku}' already exists."}, status=400)
+
+    try:
+        with transaction.atomic():
+            product = Product.objects.create(
+                sku=sku,
+                name=name,
+                category_id=category_id or None,
+                warehouse_id=warehouse_id or None,
+                supplier_id=supplier_id or None,
+                unit_price=unit_price,
+                reorder_level=reorder_level,
+                target_stock=target_stock,
+                current_stock=0,
+                is_active=True,
+            )
+            create_requisition_if_needed(product, user=request.user)
+    except Exception as e:
+        return JsonResponse({"error": str(e)}, status=400)
+
+    return JsonResponse({
+        "success": True,
+        "message": f"Product '{product.sku} - {product.name}' created successfully.",
+        "product": {
+            "id": product.pk,
+            "sku": product.sku,
+            "name": product.name,
+            "stock": product.current_stock,
+            "reorder_level": product.reorder_level,
+            "target_stock": product.target_stock,
+            "unit_price": str(product.unit_price),
+            "category": product.category.name if product.category else "Unassigned",
+            "warehouse": product.warehouse.name if product.warehouse else "Unassigned",
+            "warehouse_code": product.warehouse.code if product.warehouse else "",
+            "supplier": product.supplier.name if product.supplier else "Unassigned",
+            "status_badge": "Out of Stock",
+            "badge_class": "status-out",
+            "edit_url": f"/products/{product.pk}/edit/",
+            "movement_url": f"/products/{product.pk}/stock/",
+        }
     })

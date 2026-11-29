@@ -5,11 +5,11 @@
   <div>
     <div class="eyebrow">RAPID INVENTORY OPERATIONS</div>
     <h1>Barcode &amp; QR Scanner</h1>
-    <p>Scan physical item barcodes or QR codes using your device camera, or upload an image to look up stock and record instant movements.</p>
+    <p>Scan physical item barcodes or QR codes using your device camera, or upload an image to look up stock, add new products, and record instant movements.</p>
   </div>
   <div class="page-cta">
+    <a href="{% url 'inventory:product_create' %}" class="btn btn-soft"><i class="bi bi-plus-lg"></i> Add Product Manually</a>
     <a href="{% url 'inventory:products' %}" class="btn btn-soft"><i class="bi bi-box"></i> View Inventory</a>
-    <a href="{% url 'inventory:movements' %}" class="btn btn-soft"><i class="bi bi-arrow-left-right"></i> Stock History</a>
   </div>
 </div>
 
@@ -65,7 +65,7 @@
       <div class="mt-3 pt-3 border-top">
         <label class="form-label mb-1" for="manualSkuInput" style="font-size:11px;color:#71788e">Or lookup barcode / SKU manually:</label>
         <form class="d-flex gap-2" onsubmit="event.preventDefault(); lookupCode(document.getElementById('manualSkuInput').value)">
-          <input type="text" id="manualSkuInput" class="form-control form-control-sm" placeholder="e.g. HP-401, AP-001, HB-218..." autocomplete="off">
+          <input type="text" id="manualSkuInput" class="form-control form-control-sm" placeholder="e.g. HP-401, AP-001, 890123456789..." autocomplete="off">
           <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-search"></i> Lookup</button>
         </form>
       </div>
@@ -165,6 +165,44 @@
       </div>
     </div>
 
+    <!-- Unregistered Barcode Card (Allows instant product creation) -->
+    <div class="panel mb-4" id="scannedUnregisteredCard" style="display:none;border-left:4px solid #f59e0b;padding:24px">
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 pb-3 border-bottom mb-3">
+        <div class="d-flex align-items-center gap-3">
+          <div class="product-icon" style="background:#fff8ee;color:#ff940b;width:48px;height:48px;font-size:24px">
+            <i class="bi bi-upc-scan"></i>
+          </div>
+          <div>
+            <span class="badge bg-warning text-dark mb-1">New Item Detected</span>
+            <h2 style="font-size:17px;margin:2px 0 0;font-weight:800">Unregistered Barcode</h2>
+          </div>
+        </div>
+        <div class="text-end">
+          <span class="text-muted small" style="font-size:10px;display:block">Scanned Code</span>
+          <code id="unregCodeDisplay" style="font-size:14px;background:#f3f0ff;color:#513ad1;padding:3px 8px;border-radius:6px"></code>
+        </div>
+      </div>
+
+      <div class="alert alert-light border mb-3" style="font-size:12px;background:#fbfaff;color:#495057">
+        <i class="bi bi-info-circle text-primary me-1"></i>
+        This barcode or QR code does not belong to any product in your inventory catalog. You can register it immediately!
+      </div>
+
+      <div class="d-flex gap-2 flex-wrap">
+        {% if user.is_staff %}
+        <button type="button" class="btn btn-primary btn-sm" onclick="openQuickCreateModal()">
+          <i class="bi bi-lightning-charge"></i> Quick Register Product
+        </button>
+        <a id="unregFullFormLink" href="#" class="btn btn-soft btn-sm">
+          <i class="bi bi-box-arrow-up-right"></i> Open Full Form
+        </a>
+        {% else %}
+        <span class="text-muted small">Contact an administrator to add new products to inventory.</span>
+        {% endif %}
+        <button type="button" class="btn btn-soft btn-sm ms-auto" onclick="resetScannedCard()">Dismiss</button>
+      </div>
+    </div>
+
     <!-- Empty Placeholder Card -->
     <div class="panel" id="scannedEmptyCard" style="text-align:center;padding:46px 20px">
       <div style="width:68px;height:68px;border-radius:20px;background:#f3f0ff;color:#6550ea;display:grid;place-items:center;font-size:32px;margin:0 auto 16px">
@@ -172,7 +210,7 @@
       </div>
       <h3 style="font-size:16px;margin:0 0 6px">No Product Selected</h3>
       <p class="text-muted small mb-0" style="max-width:320px;margin:auto">
-        Scan an item barcode or QR code with the camera on the left, or type an SKU manually to inspect real-time stock levels.
+        Scan an item barcode or QR code with the camera on the left, or type an SKU manually to inspect stock or register new items.
       </p>
     </div>
 
@@ -194,6 +232,88 @@
     </div>
   </div>
 </div>
+
+{% if user.is_staff %}
+<!-- Quick Register Product Modal -->
+<div class="modal fade" id="quickRegisterModal" tabindex="-1" aria-labelledby="quickRegisterModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content" style="border-radius:18px;border:1px solid #ebebf5;box-shadow:0 15px 40px rgba(33,25,85,0.18)">
+      <div class="modal-header" style="border-bottom:1px solid #f0f0f8;padding:16px 22px">
+        <div class="d-flex align-items-center gap-2">
+          <div class="section-icon purple" style="width:34px;height:34px;font-size:16px"><i class="bi bi-plus-lg"></i></div>
+          <h5 class="modal-title fw-bold" id="quickRegisterModalLabel" style="font-size:16px">Register Scanned Product</h5>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <form id="quickRegisterForm" onsubmit="event.preventDefault(); submitQuickRegister();">
+        <div class="modal-body" style="padding:20px 22px">
+          <div class="mb-3">
+            <label class="form-label mb-1" style="font-size:11px;font-weight:700">Scanned Barcode / SKU <span class="text-danger">*</span></label>
+            <input type="text" id="newProdSku" class="form-control form-control-sm fw-bold" style="background:#f8f7ff" required readonly>
+          </div>
+          <div class="mb-3">
+            <label class="form-label mb-1" style="font-size:11px;font-weight:700">Product Name <span class="text-danger">*</span></label>
+            <input type="text" id="newProdName" class="form-control form-control-sm" placeholder="e.g. Wireless Ergonomic Mouse" required autofocus>
+          </div>
+          <div class="row g-2 mb-3">
+            <div class="col-6">
+              <label class="form-label mb-1" style="font-size:11px;font-weight:700">Category</label>
+              <select id="newProdCategory" class="form-select form-select-sm">
+                <option value="">-- No category --</option>
+                {% for c in categories %}
+                <option value="{{ c.pk }}">{{ c.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-6">
+              <label class="form-label mb-1" style="font-size:11px;font-weight:700">Warehouse</label>
+              <select id="newProdWarehouse" class="form-select form-select-sm">
+                <option value="">-- No warehouse --</option>
+                {% for w in warehouses %}
+                <option value="{{ w.pk }}">{{ w.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="row g-2 mb-3">
+            <div class="col-6">
+              <label class="form-label mb-1" style="font-size:11px;font-weight:700">Supplier</label>
+              <select id="newProdSupplier" class="form-select form-select-sm">
+                <option value="">-- No supplier --</option>
+                {% for s in suppliers %}
+                <option value="{{ s.pk }}">{{ s.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-6">
+              <label class="form-label mb-1" style="font-size:11px;font-weight:700">Unit Price ($)</label>
+              <input type="number" id="newProdPrice" class="form-control form-control-sm" step="0.01" min="0" value="0.00">
+            </div>
+          </div>
+          <div class="row g-2">
+            <div class="col-6">
+              <label class="form-label mb-1" style="font-size:11px;font-weight:700">Reorder Level</label>
+              <input type="number" id="newProdReorder" class="form-control form-control-sm" min="0" value="10">
+            </div>
+            <div class="col-6">
+              <label class="form-label mb-1" style="font-size:11px;font-weight:700">Target Stock</label>
+              <input type="number" id="newProdTarget" class="form-control form-control-sm" min="1" value="50">
+            </div>
+          </div>
+          <div id="quickRegisterError" class="alert alert-danger mt-3 py-1 px-2 small" style="display:none"></div>
+        </div>
+        <div class="modal-footer" style="border-top:1px solid #f0f0f8;padding:12px 22px">
+          <button type="button" class="btn btn-soft btn-sm" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" id="btnSubmitQuickRegister" class="btn btn-primary btn-sm">
+            <i class="bi bi-check-lg"></i> Create Product
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+
 {% endblock %}
 
 {% block extra_scripts %}
@@ -203,8 +323,9 @@
 let html5QrCode = null;
 let currentFacingMode = "environment"; // rear camera by default
 let currentProductId = null;
+let currentUnregCode = null;
 let isScanning = false;
-let scanHistory = [];
+let quickRegModal = null;
 
 // Synthesize pleasant audio beep on successful scan
 function playBeepSound() {
@@ -219,9 +340,22 @@ function playBeepSound() {
     gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
     osc.start();
     osc.stop(audioCtx.currentTime + 0.12);
-  } catch(e) {
-    // audio context blocked by browser policy
+  } catch(e) {}
+}
+
+function getCsrfToken() {
+  let cookieValue = null;
+  if (document.cookie && document.cookie !== '') {
+    const cookies = document.cookie.split(';');
+    for (let i = 0; i < cookies.length; i++) {
+      const cookie = cookies[i].trim();
+      if (cookie.substring(0, 10) === ('csrftoken=')) {
+        cookieValue = decodeURIComponent(cookie.substring(10));
+        break;
+      }
+    }
   }
+  return cookieValue;
 }
 
 // Start HTML5 Camera Scanner
@@ -340,8 +474,8 @@ async function lookupCode(code) {
       addToHistory(data.product);
       badge.innerHTML = '<i class="bi bi-check-circle text-success me-1"></i> Match Found';
     } else {
-      alert(`No product found matching code: "${code}"\nVerify the SKU or ensure the product is marked active.`);
-      badge.innerHTML = '<i class="bi bi-exclamation-triangle text-warning me-1"></i> No Match';
+      displayUnregisteredCard(code.trim());
+      badge.innerHTML = '<i class="bi bi-plus-circle text-warning me-1"></i> New Item';
     }
   } catch (err) {
     console.error("Lookup error:", err);
@@ -352,7 +486,9 @@ async function lookupCode(code) {
 // Display product details card
 function displayProduct(p) {
   currentProductId = p.id;
+  currentUnregCode = null;
   document.getElementById("scannedEmptyCard").style.display = "none";
+  document.getElementById("scannedUnregisteredCard").style.display = "none";
   const card = document.getElementById("scannedProductCard");
   card.style.display = "block";
 
@@ -377,10 +513,92 @@ function displayProduct(p) {
   if (alertBox) alertBox.style.display = "none";
 }
 
+// Display Unregistered Product Card
+function displayUnregisteredCard(code) {
+  currentProductId = null;
+  currentUnregCode = code;
+  document.getElementById("scannedEmptyCard").style.display = "none";
+  document.getElementById("scannedProductCard").style.display = "none";
+  const unregCard = document.getElementById("scannedUnregisteredCard");
+  unregCard.style.display = "block";
+
+  document.getElementById("unregCodeDisplay").textContent = code;
+  const fullFormBtn = document.getElementById("unregFullFormLink");
+  if (fullFormBtn) {
+    fullFormBtn.href = `{% url 'inventory:product_create' %}?sku=${encodeURIComponent(code)}`;
+  }
+}
+
 function resetScannedCard() {
   currentProductId = null;
+  currentUnregCode = null;
   document.getElementById("scannedProductCard").style.display = "none";
+  document.getElementById("scannedUnregisteredCard").style.display = "none";
   document.getElementById("scannedEmptyCard").style.display = "block";
+}
+
+function openQuickCreateModal() {
+  if (!currentUnregCode) return;
+  document.getElementById("newProdSku").value = currentUnregCode;
+  document.getElementById("newProdName").value = "";
+  document.getElementById("quickRegisterError").style.display = "none";
+  const modalEl = document.getElementById("quickRegisterModal");
+  quickRegModal = new bootstrap.Modal(modalEl);
+  quickRegModal.show();
+}
+
+async function submitQuickRegister() {
+  const sku = document.getElementById("newProdSku").value.trim();
+  const name = document.getElementById("newProdName").value.trim();
+  const cat = document.getElementById("newProdCategory").value;
+  const wh = document.getElementById("newProdWarehouse").value;
+  const sup = document.getElementById("newProdSupplier").value;
+  const price = document.getElementById("newProdPrice").value;
+  const reorder = document.getElementById("newProdReorder").value;
+  const target = document.getElementById("newProdTarget").value;
+  const errBox = document.getElementById("quickRegisterError");
+  const btn = document.getElementById("btnSubmitQuickRegister");
+
+  btn.disabled = true;
+  errBox.style.display = "none";
+
+  try {
+    const res = await fetch("{% url 'inventory:api_quick_create_product' %}", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRFToken": getCsrfToken(),
+      },
+      body: JSON.stringify({
+        sku: sku,
+        name: name,
+        category_id: cat ? parseInt(cat) : null,
+        warehouse_id: wh ? parseInt(wh) : null,
+        supplier_id: sup ? parseInt(sup) : null,
+        unit_price: price,
+        reorder_level: parseInt(reorder),
+        target_stock: parseInt(target),
+      })
+    });
+    const data = await res.json();
+
+    if (data.success && data.product) {
+      if (quickRegModal) quickRegModal.hide();
+      displayProduct(data.product);
+      addToHistory(data.product);
+      playBeepSound();
+      alert(`Success! Product "${data.product.name}" created and ready for stock transactions.`);
+    } else {
+      errBox.textContent = data.error || "Could not register product.";
+      errBox.style.display = "block";
+    }
+  } catch (err) {
+    console.error(err);
+    errBox.textContent = "Network error registering product.";
+    errBox.style.display = "block";
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 // Execute Quick Stock In / Out
@@ -396,27 +614,12 @@ async function executeQuickMovement(type) {
     return;
   }
 
-  function getCookie(name) {
-    let cookieValue = null;
-    if (document.cookie && document.cookie !== '') {
-      const cookies = document.cookie.split(';');
-      for (let i = 0; i < cookies.length; i++) {
-        const cookie = cookies[i].trim();
-        if (cookie.substring(0, name.length + 1) === (name + '=')) {
-          cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
-          break;
-        }
-      }
-    }
-    return cookieValue;
-  }
-
   try {
     const res = await fetch("{% url 'inventory:api_quick_movement' %}", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "X-CSRFToken": getCookie("csrftoken")
+        "X-CSRFToken": getCsrfToken(),
       },
       body: JSON.stringify({
         product_id: currentProductId,

@@ -45,4 +45,5 @@ urlpatterns = [
     path("scanner/", views.barcode_scanner, name="scanner"),
     path("api/scan/", views.api_product_scan, name="api_product_scan"),
     path("api/quick-movement/", views.api_quick_stock_movement, name="api_quick_movement"),
+    path("api/quick-create-product/", views.api_product_quick_create, name="api_quick_create_product"),
 ]

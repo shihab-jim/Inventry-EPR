@@ -347,3 +347,24 @@ class InventoryTests(TestCase):
         self.assertEqual(res_move.json()["new_stock"], init_stock + 5)
         self.product.refresh_from_db()
         self.assertEqual(self.product.current_stock, init_stock + 5)
+
+        # 4. Product create form pre-fills SKU from scanner query param
+        res_prefill = self.client.get(reverse("inventory:product_create") + "?sku=SCAN-TEST-44")
+        self.assertEqual(res_prefill.status_code, 200)
+        self.assertContains(res_prefill, "SCAN-TEST-44")
+
+        # 5. Quick product registration endpoint via scanner API
+        res_quick_create = self.client.post(
+            reverse("inventory:api_quick_create_product"),
+            data=json.dumps({
+                "sku": "NEW-SCAN-01",
+                "name": "Barcode Created Item",
+                "unit_price": "19.99",
+                "reorder_level": 5,
+                "target_stock": 25,
+            }),
+            content_type="application/json"
+        )
+        self.assertEqual(res_quick_create.status_code, 200)
+        self.assertTrue(res_quick_create.json()["success"])
+        self.assertTrue(Product.objects.filter(sku="NEW-SCAN-01").exists())

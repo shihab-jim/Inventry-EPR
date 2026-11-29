@@ -2,5 +2,102 @@
 {% block title %}{{ title }} | SmartStock ERP{% endblock %}
 {% block content %}
 <div class="page-heading"><div><div class="eyebrow">PRODUCT SETUP</div><h1>{{ title }}</h1><p>Set the SKU, supplier, warehouse, unit price, and replenishment limits.</p></div></div>
-<div class="form-card" style="max-width:810px"><form method="post" novalidate>{% csrf_token %}{% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}<div class="row g-3">{% for field in form %}<div class="col-md-6">{% if field.field.widget.input_type == 'checkbox' %}<div class="form-check form-switch pt-4">{{ field }}<label class="form-check-label fw-bold ms-1" for="{{ field.id_for_label }}">{{ field.label }}</label></div>{% else %}<div class="d-flex justify-content-between align-items-center"><label class="form-label mb-1" for="{{ field.id_for_label }}">{{ field.label }}</label>{% if field.name == 'category' %}<a href="{% url 'inventory:category_create' %}" target="_blank" class="small text-primary" style="font-size:11px"><i class="bi bi-plus"></i> New Category</a>{% elif field.name == 'supplier' %}<a href="{% url 'inventory:supplier_create' %}" target="_blank" class="small text-primary" style="font-size:11px"><i class="bi bi-plus"></i> New Supplier</a>{% elif field.name == 'warehouse' %}<a href="{% url 'inventory:warehouse_create' %}" target="_blank" class="small text-primary" style="font-size:11px"><i class="bi bi-plus"></i> New Warehouse</a>{% endif %}</div>{{ field }}{% endif %}{% for err in field.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}</div>{% endfor %}</div><div class="d-flex gap-2 mt-4 align-items-center"><button class="btn btn-primary" type="submit"><i class="bi bi-check-lg"></i> Save Product</button><a class="btn btn-soft" href="{% url 'inventory:products' %}">Cancel</a>{% if product %}<button type="button" class="btn btn-outline-danger ms-auto" onclick="if(confirm('Are you sure you want to delete or archive this product?')) document.getElementById('deleteProductForm').submit();"><i class="bi bi-trash"></i> Delete Product</button>{% endif %}</div></form>{% if product %}<form id="deleteProductForm" method="post" action="{% url 'inventory:product_delete' product.pk %}">{% csrf_token %}</form>{% endif %}</div>
+<div class="form-card" style="max-width:810px"><form method="post" novalidate>{% csrf_token %}{% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}<div class="row g-3">{% for field in form %}<div class="col-md-6">{% if field.field.widget.input_type == 'checkbox' %}<div class="form-check form-switch pt-4">{{ field }}<label class="form-check-label fw-bold ms-1" for="{{ field.id_for_label }}">{{ field.label }}</label></div>{% else %}<div class="d-flex justify-content-between align-items-center"><label class="form-label mb-1" for="{{ field.id_for_label }}">{{ field.label }}</label>{% if field.name == 'sku' %}<button type="button" class="btn btn-link btn-sm p-0 text-primary" onclick="openCameraSkuScanner()" style="font-size:11px;text-decoration:none"><i class="bi bi-camera"></i> Scan Barcode</button>{% elif field.name == 'category' %}<a href="{% url 'inventory:category_create' %}" target="_blank" class="small text-primary" style="font-size:11px"><i class="bi bi-plus"></i> New Category</a>{% elif field.name == 'supplier' %}<a href="{% url 'inventory:supplier_create' %}" target="_blank" class="small text-primary" style="font-size:11px"><i class="bi bi-plus"></i> New Supplier</a>{% elif field.name == 'warehouse' %}<a href="{% url 'inventory:warehouse_create' %}" target="_blank" class="small text-primary" style="font-size:11px"><i class="bi bi-plus"></i> New Warehouse</a>{% endif %}</div>{{ field }}{% endif %}{% for err in field.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}</div>{% endfor %}</div><div class="d-flex gap-2 mt-4 align-items-center"><button class="btn btn-primary" type="submit"><i class="bi bi-check-lg"></i> Save Product</button><a class="btn btn-soft" href="{% url 'inventory:products' %}">Cancel</a>{% if product %}<button type="button" class="btn btn-outline-danger ms-auto" onclick="if(confirm('Are you sure you want to delete or archive this product?')) document.getElementById('deleteProductForm').submit();"><i class="bi bi-trash"></i> Delete Product</button>{% endif %}</div></form>{% if product %}<form id="deleteProductForm" method="post" action="{% url 'inventory:product_delete' product.pk %}">{% csrf_token %}</form>{% endif %}</div>
+
+<!-- Camera SKU Scanner Modal -->
+<div class="modal fade" id="skuScannerModal" tabindex="-1" aria-labelledby="skuScannerModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content" style="border-radius:18px;border:1px solid #ebebf5;box-shadow:0 15px 40px rgba(33,25,85,0.18)">
+      <div class="modal-header" style="border-bottom:1px solid #f0f0f8;padding:16px 22px">
+        <div class="d-flex align-items-center gap-2">
+          <div class="section-icon purple" style="width:34px;height:34px;font-size:16px"><i class="bi bi-camera"></i></div>
+          <h5 class="modal-title fw-bold" id="skuScannerModalLabel" style="font-size:16px">Scan Barcode into SKU</h5>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" onclick="stopCameraSkuScanner()"></button>
+      </div>
+      <div class="modal-body text-center" style="padding:20px">
+        <div id="skuScannerReader" style="width:100%;min-height:240px;background:#181c2f;border-radius:12px;overflow:hidden"></div>
+        <p class="text-muted small mt-2 mb-0">Point your camera at a physical item barcode or QR code. It will auto-fill the SKU field.</p>
+      </div>
+      <div class="modal-footer" style="border-top:1px solid #f0f0f8;padding:12px 22px">
+        <button type="button" class="btn btn-soft btn-sm" data-bs-dismiss="modal" onclick="stopCameraSkuScanner()">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+let skuScannerInstance = null;
+let skuModalInstance = null;
+
+function openCameraSkuScanner() {
+  const modalEl = document.getElementById('skuScannerModal');
+  skuModalInstance = new bootstrap.Modal(modalEl);
+  skuModalInstance.show();
+
+  modalEl.addEventListener('shown.bs.modal', function onModalShown() {
+    modalEl.removeEventListener('shown.bs.modal', onModalShown);
+    startCameraSkuScanner();
+  });
+}
+
+async function startCameraSkuScanner() {
+  if (!skuScannerInstance) {
+    skuScannerInstance = new Html5Qrcode("skuScannerReader");
+  }
+
+  const config = {
+    fps: 10,
+    qrbox: { width: 250, height: 160 },
+    aspectRatio: 1.333,
+  };
+
+  try {
+    await skuScannerInstance.start(
+      { facingMode: "environment" },
+      config,
+      (decodedText) => {
+        playBeep();
+        const skuInput = document.getElementById("id_sku");
+        if (skuInput) {
+          skuInput.value = decodedText.trim();
+          skuInput.focus();
+        }
+        stopCameraSkuScanner();
+        if (skuModalInstance) skuModalInstance.hide();
+      },
+      (err) => {}
+    );
+  } catch (err) {
+    console.error("Camera scan error:", err);
+    alert("Could not start camera. Please verify camera permissions in your browser.");
+    if (skuModalInstance) skuModalInstance.hide();
+  }
+}
+
+async function stopCameraSkuScanner() {
+  if (skuScannerInstance && skuScannerInstance.isScanning) {
+    try {
+      await skuScannerInstance.stop();
+    } catch(e) {}
+  }
+}
+
+function playBeep() {
+  try {
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+    gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.12);
+  } catch(e) {}
+}
+</script>
 {% endblock %}
